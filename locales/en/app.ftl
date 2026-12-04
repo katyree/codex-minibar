@@ -904,6 +904,8 @@ use-two-columns = Use two columns
 
 # src/ui/settings_window/customize.rs
 several-accounts-of-one-provider = Several accounts of one provider
+follow-t3-code-accounts = Add T3 Code accounts automatically
+follow-t3-code-accounts-description = Each Antigravity account you sign in to in T3 Code gets its own instance here, named as in T3 Code.
 
 # src/ui/settings_window/customize.rs
 separate-tabs-gives-every-instance-its-own-tab-grouped-shows-one = Separate tabs gives every instance its own tab. Grouped shows one tab per provider, with an account switcher or every account stacked.
@@ -1932,6 +1934,7 @@ antigravity-app = Antigravity app
 antigravity-profile-folder = Antigravity profile folder
 antigravity-default-profile = Leave blank to use the default agy sign-in, or select the GEMINI_HOME of a signed-in profile.
 antigravity-isolated-profile = Select a signed-in T3 Code profile, or set GEMINI_HOME to this folder and run agy acp --login in SSH mode.
+antigravity-renewal-failed = Antigravity profile session expired and agy could not renew it; open this account in T3 Code or run agy acp with this profile
 
 # src/ui/settings_window/providers.rs
 grok-cli = Grok CLI
@@ -2809,6 +2812,11 @@ taskbar-show-values = Show percentages
 taskbar-show-values-description = The quota percentages on the widget.
 taskbar-show-pace = Show pace
 taskbar-show-pace-description = A mark where usage would be right now at an even burn.
+taskbar-all-accounts = Combine all accounts
+taskbar-all-accounts-description = Shows the total of every enabled account of this provider: the average left and how many still have quota. The popup lists each account.
+taskbar-all-accounts-title = { $provider } · all accounts
+taskbar-accounts-free = Accounts with quota: { $free } of { $total }
+taskbar-accounts-next = Next one back in { $time } · { $clock }
 taskbar-menu-edit = Edit this widget
 taskbar-content = Content
 taskbar-content-hint = What the widget writes next to its graphic.
@@ -3128,3 +3136,14 @@ currency-symbol-position = Symbol position
 currency-symbol-before = Before amount
 currency-symbol-after = After amount
 currency-source = Rates by Exchange Rate API
+
+freebuff-daily-hours = Daily hours
+freebuff-wallet = Wallet
+freebuff-cli-folder = Freebuff CLI folder
+freebuff-cli-folder-description = Folder containing the Freebuff launcher. Leave blank to find it automatically.
+freebuff-sign-in-found = Found a Freebuff sign-in on this device.
+freebuff-sign-in-required = Open Freebuff and sign in.
+freebuff-runtime-description = Reads daily hours and the wallet balance from your Freebuff account.
+freebuff-sign-in-rejected = Freebuff rejected your sign-in. Sign in again in Freebuff.
+freebuff-keychain-unavailable = The Freebuff token could not be read from your system credential store.
+freebuff-quota-unavailable = Freebuff did not report a quota for this account.

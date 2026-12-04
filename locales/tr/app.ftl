@@ -901,6 +901,8 @@ use-two-columns = İki sütun kullan
 
 # src/ui/settings_window/customize.rs
 several-accounts-of-one-provider = Tek sağlayıcının birden fazla hesabı
+follow-t3-code-accounts = T3 Code hesaplarını otomatik ekle
+follow-t3-code-accounts-description = T3 Code'da oturum açtığınız her Antigravity hesabı burada T3 Code'daki adıyla kendi örneğini alır.
 
 # src/ui/settings_window/customize.rs
 separate-tabs-gives-every-instance-its-own-tab-grouped-shows-one = Ayrı sekmeler her örneğe kendi sekmesini verir. Gruplu görünüm, hesap seçicisiyle veya tüm hesaplar alt alta olacak şekilde sağlayıcı başına tek sekme gösterir.
@@ -1926,8 +1928,9 @@ cursor-app = Cursor uygulaması
 # src/ui/settings_window/providers.rs
 antigravity-app = Antigravity uygulaması
 antigravity-profile-folder = Antigravity profil klasörü
-antigravity-default-profile = Varsayılan agy oturumunu kullanmak için alanı boş bırakın veya oturum açılmış bir profilin GEMINI_HOME klasörünü seçin.
-antigravity-isolated-profile = Oturum açılmış bir T3 Code profili seçin veya GEMINI_HOME değişkenini bu klasöre ayarlayıp SSH modunda agy acp --login komutunu çalıştırın.
+antigravity-default-profile = Varsayılan agy oturumunu kullanmak için boş bırakın veya oturum açılmış bir profilin GEMINI_HOME klasörünü seçin.
+antigravity-isolated-profile = Oturum açılmış bir T3 Code profili seçin veya GEMINI_HOME'u bu klasöre ayarlayıp SSH modunda agy acp --login çalıştırın.
+antigravity-renewal-failed = Antigravity profil oturumunun süresi doldu ve agy oturumu yenileyemedi; bu hesabı T3 Code'da açın veya bu profille agy acp çalıştırın
 
 # src/ui/settings_window/providers.rs
 grok-cli = Grok CLI
@@ -2766,6 +2769,11 @@ taskbar-show-values = Yüzdeleri göster
 taskbar-show-values-description = Araç üzerindeki kota yüzdeleri.
 taskbar-show-pace = Kullanım hızını göster
 taskbar-show-pace-description = Dengeli tüketimde kullanımın şu anda nerede olacağını gösteren bir işaret.
+taskbar-all-accounts = Tüm hesapları birleştir
+taskbar-all-accounts-description = Bu sağlayıcının etkin tüm hesaplarının toplamını gösterir: ortalama kalan ve kaçında hâlâ kota olduğu. Açılır pencere her hesabı listeler.
+taskbar-all-accounts-title = { $provider } · tüm hesaplar
+taskbar-accounts-free = Kotası olan hesaplar: { $total } hesaptan { $free }
+taskbar-accounts-next = Sıradaki { $time } sonra dönüyor · { $clock }
 taskbar-menu-edit = Bu aracı düzenle
 taskbar-content = İçerik
 taskbar-content-hint = Aracın grafiğinin yanına ne yazacağı.
@@ -3107,3 +3115,14 @@ currency-symbol-before = Tutardan önce
 currency-symbol-after = Tutardan sonra
 currency-source = Kurlar: Exchange Rate API
 reads-workbuddy-token-history-from-your-local-workbuddy-transcripts = Yerel WorkBuddy oturum günlüklerinizden token geçmişini okur.
+
+freebuff-daily-hours = Günlük saat
+freebuff-wallet = Cüzdan
+freebuff-cli-folder = Freebuff CLI klasörü
+freebuff-cli-folder-description = Freebuff başlatıcısının bulunduğu klasör. Otomatik bulmak için boş bırakın.
+freebuff-sign-in-found = Bu cihazda bir Freebuff oturumu bulundu.
+freebuff-sign-in-required = Freebuff?? a??p oturum a??n.
+freebuff-runtime-description = Freebuff hesab?n?z?n g?nl?k saatlerini ve c?zdan bakiyesini okur.
+freebuff-sign-in-rejected = Freebuff oturumunuzu reddetti. Freebuff?ta yeniden oturum a??n.
+freebuff-keychain-unavailable = Freebuff jetonu sistemin kimlik bilgisi deposundan okunamadı.
+freebuff-quota-unavailable = Freebuff bu hesap için kota bildirmedi.

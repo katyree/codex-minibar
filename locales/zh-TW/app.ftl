@@ -610,6 +610,8 @@ start-editing = 開始編輯
 use-two-columns = 使用雙欄
 
 several-accounts-of-one-provider = 同一服務供應商的多個帳號
+follow-t3-code-accounts = 自動新增 T3 Code 帳戶
+follow-t3-code-accounts-description = 你在 T3 Code 中登入的每個 Antigravity 帳戶都會在這裡取得一個與 T3 Code 中同名的執行個體。
 
 separate-tabs-gives-every-instance-its-own-tab-grouped-shows-one = 獨立分頁為每個執行個體提供一個分頁。分組模式為每個服務供應商顯示一個分頁，可切換帳號或堆疊顯示所有帳號。
 
@@ -1303,8 +1305,9 @@ cursor-app = Cursor 應用程式
 
 antigravity-app = Antigravity 應用程式
 antigravity-profile-folder = Antigravity 設定檔資料夾
-antigravity-default-profile = 留空以使用預設的 agy 登入工作階段，或選取已登入設定檔的 GEMINI_HOME 資料夾。
-antigravity-isolated-profile = 選取已登入的 T3 Code 設定檔，或將 GEMINI_HOME 設為此資料夾，再以 SSH 模式執行 agy acp --login。
+antigravity-default-profile = 留空以使用 agy 的預設登入，或選擇已登入設定檔的 GEMINI_HOME。
+antigravity-isolated-profile = 選擇已登入的 T3 Code 設定檔，或將 GEMINI_HOME 設為此資料夾並在 SSH 模式下執行 agy acp --login。
+antigravity-renewal-failed = Antigravity 設定檔工作階段已過期，agy 無法續期；請在 T3 Code 中開啟此帳戶，或使用此設定檔執行 agy acp
 
 grok-cli = Grok CLI
 
@@ -1868,6 +1871,11 @@ taskbar-show-values = 顯示百分比
 taskbar-show-values-description = 小工具上的額度百分比。
 taskbar-show-pace = 顯示額度消耗進度
 taskbar-show-pace-description = 標示按平均速度消耗時，目前應達到的用量位置。
+taskbar-all-accounts = 合併所有帳戶
+taskbar-all-accounts-description = 顯示此提供者所有已啟用帳戶的總計：平均剩餘量以及仍有配額的帳戶數。彈出視窗會列出每個帳戶。
+taskbar-all-accounts-title = { $provider } · 所有帳戶
+taskbar-accounts-free = 有配額的帳戶：{ $free } / { $total }
+taskbar-accounts-next = 下一個恢復：{ $time } 後 · { $clock }
 taskbar-menu-edit = 編輯此小工具
 taskbar-content = 內容
 taskbar-content-hint = 小工具在圖形旁顯示的內容。
@@ -2209,3 +2217,14 @@ currency-symbol-before = 金額之前
 currency-symbol-after = 金額之後
 currency-source = 匯率來源：Exchange Rate API
 reads-workbuddy-token-history-from-your-local-workbuddy-transcripts = 從本機 WorkBuddy 工作階段記錄讀取 token 使用歷史。
+
+freebuff-daily-hours = 每日時數
+freebuff-wallet = 錢包
+freebuff-cli-folder = Freebuff CLI 資料夾
+freebuff-cli-folder-description = 包含 Freebuff 啟動程式的資料夾。留空可自動尋找。
+freebuff-sign-in-found = ???????? Freebuff ?????
+freebuff-sign-in-required = ??? Freebuff ????
+freebuff-runtime-description = ?? Freebuff ?????????????
+freebuff-sign-in-rejected = Freebuff ?????????? Freebuff ??????
+freebuff-keychain-unavailable = 無法從系統認證儲存區讀取 Freebuff 權杖。
+freebuff-quota-unavailable = Freebuff 未回傳此帳號的配額。

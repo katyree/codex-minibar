@@ -884,6 +884,8 @@ use-two-columns = 2 つの列を使用する
 
 # src/ui/settings_window/customize.rs
 several-accounts-of-one-provider = 1 つのプロバイダーの複数のアカウント
+follow-t3-code-accounts = T3 Code のアカウントを自動で追加
+follow-t3-code-accounts-description = T3 Code でサインインした Antigravity アカウントごとに、T3 Code と同じ名前のインスタンスがここに追加されます。
 
 # src/ui/settings_window/customize.rs
 separate-tabs-gives-every-instance-its-own-tab-grouped-shows-one = 個別のタブにより、すべてのインスタンスに独自のタブが与えられます。グループ化すると、プロバイダーごとに 1 つのタブが表示され、アカウント スイッチャーまたはすべてのアカウントがスタックされます。
@@ -1909,8 +1911,9 @@ cursor-app = Cursorアプリ
 # src/ui/settings_window/providers.rs
 antigravity-app = Antigravityアプリ
 antigravity-profile-folder = Antigravity プロファイルフォルダー
-antigravity-default-profile = 既定の agy ログインを使うには空欄のままにするか、ログイン済みプロファイルの GEMINI_HOME フォルダーを選択します。
-antigravity-isolated-profile = ログイン済みの T3 Code プロファイルを選択するか、GEMINI_HOME にこのフォルダーを設定して SSH モードで agy acp --login を実行します。
+antigravity-default-profile = 空欄にすると agy の既定のサインインを使います。サインイン済みプロファイルの GEMINI_HOME を選ぶこともできます。
+antigravity-isolated-profile = サインイン済みの T3 Code プロファイルを選ぶか、GEMINI_HOME をこのフォルダーに設定して SSH モードで agy acp --login を実行してください。
+antigravity-renewal-failed = Antigravity プロファイルのセッションが期限切れで、agy は更新できませんでした。T3 Code でこのアカウントを開くか、このプロファイルで agy acp を実行してください
 
 # src/ui/settings_window/providers.rs
 grok-cli = Grok CLI
@@ -2788,6 +2791,11 @@ taskbar-show-values = パーセントを表示
 taskbar-show-values-description = ウィジェット上のクォータのパーセント。
 taskbar-show-pace = ペースを表示
 taskbar-show-pace-description = 均等に消費した場合の現在の使用量の位置に印を付けます。
+taskbar-all-accounts = すべてのアカウントをまとめる
+taskbar-all-accounts-description = このプロバイダーの有効なすべてのアカウントの合計を表示します。平均残量と、まだクォータが残っているアカウント数です。ポップアップには各アカウントが表示されます。
+taskbar-all-accounts-title = { $provider } · すべてのアカウント
+taskbar-accounts-free = クォータのあるアカウント: { $total } 件中 { $free } 件
+taskbar-accounts-next = 次の復帰まで { $time } · { $clock }
 taskbar-menu-edit = このウィジェットを編集
 taskbar-content = 内容
 taskbar-content-hint = ウィジェットがグラフィックの横に表示する内容。
@@ -3108,3 +3116,14 @@ currency-symbol-before = 金額の前
 currency-symbol-after = 金額の後
 currency-source = 為替レート提供: Exchange Rate API
 reads-workbuddy-token-history-from-your-local-workbuddy-transcripts = ローカルの WorkBuddy セッションログからトークン履歴を読み取ります。
+
+freebuff-daily-hours = 1 日の利用時間
+freebuff-wallet = ウォレット
+freebuff-cli-folder = Freebuff CLI フォルダー
+freebuff-cli-folder-description = Freebuff の実行ファイルがあるフォルダーです。空欄にすると自動で検索します。
+freebuff-sign-in-found = ??????? Freebuff ???????????????
+freebuff-sign-in-required = Freebuff ???????????????
+freebuff-runtime-description = Freebuff ?????? 1 ??????????????????????
+freebuff-sign-in-rejected = Freebuff ????????????????Freebuff ??????????????
+freebuff-keychain-unavailable = システムの資格情報ストアから Freebuff のトークンを読み取れませんでした。
+freebuff-quota-unavailable = Freebuff はこのアカウントの利用枠を報告しませんでした。

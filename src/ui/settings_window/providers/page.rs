@@ -65,6 +65,9 @@ fn status_line(instance: &ProviderInstance, status: &InstallStatus) -> (String, 
     }
     let text = match readiness {
         ProviderReadiness::Checking => crate::i18n::tr("checking").to_owned(),
+        ProviderReadiness::NeedsSetup if instance.driver == ProviderKind::Freebuff => {
+            copy.not_found.to_owned()
+        }
         ProviderReadiness::NeedsSetup => match copy.credential {
             Credential::BrowserSession => crate::i18n::tr("muse-session-missing").to_owned(),
             Credential::ApiKey => {

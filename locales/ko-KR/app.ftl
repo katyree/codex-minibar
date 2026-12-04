@@ -901,6 +901,8 @@ use-two-columns = 두 열 사용
 
 # src/ui/settings_window/customize.rs
 several-accounts-of-one-provider = 한 공급자의 여러 계정
+follow-t3-code-accounts = T3 Code 계정 자동 추가
+follow-t3-code-accounts-description = T3 Code에서 로그인한 Antigravity 계정마다 T3 Code와 같은 이름의 인스턴스가 여기에 추가됩니다.
 
 # src/ui/settings_window/customize.rs
 separate-tabs-gives-every-instance-its-own-tab-grouped-shows-one = 별도의 탭은 모든 인스턴스에 자체 탭을 제공합니다. 그룹화됨에는 공급자당 하나의 탭이 표시되며 계정 전환기 또는 모든 계정이 누적됩니다.
@@ -1926,8 +1928,9 @@ cursor-app = Cursor 앱
 # src/ui/settings_window/providers.rs
 antigravity-app = Antigravity 앱
 antigravity-profile-folder = Antigravity 프로필 폴더
-antigravity-default-profile = 기본 agy 로그인을 사용하려면 비워 두거나, 로그인된 프로필의 GEMINI_HOME 폴더를 선택하세요.
+antigravity-default-profile = 비워 두면 agy 기본 로그인을 사용합니다. 로그인된 프로필의 GEMINI_HOME을 선택할 수도 있습니다.
 antigravity-isolated-profile = 로그인된 T3 Code 프로필을 선택하거나, GEMINI_HOME을 이 폴더로 설정하고 SSH 모드에서 agy acp --login을 실행하세요.
+antigravity-renewal-failed = Antigravity 프로필 세션이 만료되었고 agy가 갱신하지 못했습니다. T3 Code에서 이 계정을 열거나 이 프로필로 agy acp를 실행하세요
 
 # src/ui/settings_window/providers.rs
 grok-cli = Grok CLI
@@ -2766,6 +2769,11 @@ taskbar-show-values = 백분율 표시
 taskbar-show-values-description = 위젯의 할당량 백분율입니다.
 taskbar-show-pace = 사용 속도 표시
 taskbar-show-pace-description = 한도를 일정한 속도로 사용할 경우 현재 시점의 예상 사용량을 표시합니다.
+taskbar-all-accounts = 모든 계정 합치기
+taskbar-all-accounts-description = 이 공급자의 활성화된 모든 계정의 합계를 표시합니다. 평균 잔여량과 아직 할당량이 남은 계정 수입니다. 팝업에는 각 계정이 표시됩니다.
+taskbar-all-accounts-title = { $provider } · 모든 계정
+taskbar-accounts-free = 할당량이 남은 계정: { $total }개 중 { $free }개
+taskbar-accounts-next = 다음 복귀까지 { $time } · { $clock }
 taskbar-menu-edit = 이 위젯 편집
 taskbar-content = 콘텐츠
 taskbar-content-hint = 위젯이 그래픽 옆에 쓰는 내용.
@@ -3107,3 +3115,14 @@ currency-symbol-before = 금액 앞
 currency-symbol-after = 금액 뒤
 currency-source = 환율 제공: Exchange Rate API
 reads-workbuddy-token-history-from-your-local-workbuddy-transcripts = 로컬 WorkBuddy 세션 기록에서 토큰 사용 내역을 읽습니다.
+
+freebuff-daily-hours = 일일 시간
+freebuff-wallet = 지갑
+freebuff-cli-folder = Freebuff CLI 폴더
+freebuff-cli-folder-description = Freebuff 실행 파일이 있는 폴더입니다. 비워 두면 자동으로 찾습니다.
+freebuff-sign-in-found = ? ???? Freebuff ??? ??? ?????.
+freebuff-sign-in-required = Freebuff? ?? ??????.
+freebuff-runtime-description = Freebuff ??? ?? ?? ??? ?? ??? ????.
+freebuff-sign-in-rejected = Freebuff? ??? ??? ??????. Freebuff?? ?? ??????.
+freebuff-keychain-unavailable = 시스템 자격 증명 저장소에서 Freebuff 토큰을 읽을 수 없습니다.
+freebuff-quota-unavailable = Freebuff에서 이 계정의 한도를 반환하지 않았습니다.

@@ -610,6 +610,8 @@ start-editing = 开始编辑
 use-two-columns = 使用双列
 
 several-accounts-of-one-provider = 同一提供商的多个账户
+follow-t3-code-accounts = 自动添加 T3 Code 账户
+follow-t3-code-accounts-description = 你在 T3 Code 中登录的每个 Antigravity 账户都会在这里获得一个与 T3 Code 中同名的实例。
 
 separate-tabs-gives-every-instance-its-own-tab-grouped-shows-one = 独立标签页为每个实例提供一个标签页。分组模式为每个提供商显示一个标签页，可切换账户或堆叠显示所有账户。
 
@@ -1303,8 +1305,9 @@ cursor-app = Cursor 应用
 
 antigravity-app = Antigravity 应用
 antigravity-profile-folder = Antigravity 配置文件夹
-antigravity-default-profile = 留空以使用默认的 agy 登录会话，或选择已登录配置的 GEMINI_HOME 文件夹。
-antigravity-isolated-profile = 选择已登录的 T3 Code 配置，或将 GEMINI_HOME 设为此文件夹，再在 SSH 模式下运行 agy acp --login。
+antigravity-default-profile = 留空以使用 agy 的默认登录，或选择已登录配置文件的 GEMINI_HOME。
+antigravity-isolated-profile = 选择已登录的 T3 Code 配置文件，或将 GEMINI_HOME 设为此文件夹并在 SSH 模式下运行 agy acp --login。
+antigravity-renewal-failed = Antigravity 配置文件会话已过期，agy 无法续期；请在 T3 Code 中打开此账户，或使用此配置文件运行 agy acp
 
 grok-cli = Grok CLI
 
@@ -1889,6 +1892,11 @@ taskbar-show-values = 显示百分比
 taskbar-show-values-description = 小组件上的配额百分比。
 taskbar-show-pace = 显示进度节奏
 taskbar-show-pace-description = 标出按匀速消耗时此刻应达到的用量位置。
+taskbar-all-accounts = 合并所有账户
+taskbar-all-accounts-description = 显示此提供商所有已启用账户的总计：平均剩余量以及仍有配额的账户数。弹出窗口会列出每个账户。
+taskbar-all-accounts-title = { $provider } · 所有账户
+taskbar-accounts-free = 有配额的账户：{ $free } / { $total }
+taskbar-accounts-next = 下一个恢复：{ $time } 后 · { $clock }
 taskbar-menu-edit = 编辑此小组件
 taskbar-content = 内容
 taskbar-content-hint = 小组件在图形旁显示的内容。
@@ -2209,3 +2217,14 @@ currency-symbol-before = 金额之前
 currency-symbol-after = 金额之后
 currency-source = 汇率来源：Exchange Rate API
 reads-workbuddy-token-history-from-your-local-workbuddy-transcripts = 从本地 WorkBuddy 会话日志中读取 token 使用历史。
+
+freebuff-daily-hours = 每日小时数
+freebuff-wallet = 钱包
+freebuff-cli-folder = Freebuff CLI 文件夹
+freebuff-cli-folder-description = 包含 Freebuff 启动程序的文件夹。留空可自动查找。
+freebuff-sign-in-found = ???????? Freebuff ?????
+freebuff-sign-in-required = ??? Freebuff ????
+freebuff-runtime-description = ?? Freebuff ??????????????
+freebuff-sign-in-rejected = Freebuff ?????????? Freebuff ??????
+freebuff-keychain-unavailable = 无法从系统凭据存储中读取 Freebuff 令牌。
+freebuff-quota-unavailable = Freebuff 未返回此账户的配额。

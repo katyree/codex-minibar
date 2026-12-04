@@ -905,6 +905,8 @@ use-two-columns = Использовать два столбца
 
 # src/ui/settings_window/customize.rs
 several-accounts-of-one-provider = Несколько аккаунтов одного провайдера
+follow-t3-code-accounts = Добавлять аккаунты T3 Code автоматически
+follow-t3-code-accounts-description = Каждый аккаунт Antigravity, в который вы вошли в T3 Code, получает здесь свой экземпляр с тем же именем, что и в T3 Code.
 
 # src/ui/settings_window/customize.rs
 separate-tabs-gives-every-instance-its-own-tab-grouped-shows-one = Отдельные вкладки — по вкладке на каждый экземпляр. Группы — одна вкладка на провайдера с переключателем аккаунтов или всеми аккаунтами друг под другом.
@@ -1932,6 +1934,7 @@ antigravity-app = Приложение Antigravity
 antigravity-profile-folder = Папка профиля Antigravity
 antigravity-default-profile = Оставьте поле пустым для основного аккаунта agy или укажите GEMINI_HOME профиля, в котором уже выполнен вход.
 antigravity-isolated-profile = Выберите профиль T3 Code с выполненным входом или укажите эту папку в GEMINI_HOME и выполните agy acp --login в режиме SSH.
+antigravity-renewal-failed = Сеанс профиля Antigravity истёк, и agy не смог его продлить; откройте этот аккаунт в T3 Code или запустите agy acp с этим профилем
 
 # src/ui/settings_window/providers.rs
 grok-cli = Grok CLI
@@ -2815,6 +2818,11 @@ taskbar-show-values = Показывать проценты
 taskbar-show-values-description = Проценты квот на виджете.
 taskbar-show-pace = Показывать темп
 taskbar-show-pace-description = Отметка, где было бы использование сейчас при равномерном расходе.
+taskbar-all-accounts = Объединить все аккаунты
+taskbar-all-accounts-description = Показывает итог по всем включённым аккаунтам этого провайдера: средний остаток и сколько аккаунтов ещё с квотой. Во всплывающем окне — каждый аккаунт.
+taskbar-all-accounts-title = { $provider } · все аккаунты
+taskbar-accounts-free = Аккаунтов с квотой: { $free } из { $total }
+taskbar-accounts-next = Следующий вернётся через { $time } · { $clock }
 taskbar-menu-edit = Изменить этот виджет
 taskbar-content = Содержимое
 taskbar-content-hint = Что виджет пишет рядом с графикой.
@@ -3135,3 +3143,14 @@ currency-symbol-before = Перед суммой
 currency-symbol-after = После суммы
 currency-source = Курсы от Exchange Rate API
 reads-workbuddy-token-history-from-your-local-workbuddy-transcripts = Читает историю токенов из локальных журналов сеансов WorkBuddy.
+
+freebuff-daily-hours = Часы на день
+freebuff-wallet = Кошелёк
+freebuff-cli-folder = Папка Freebuff CLI
+freebuff-cli-folder-description = Папка с исполняемым файлом Freebuff. Оставьте поле пустым для автоматического поиска.
+freebuff-sign-in-found = ?? ???? ?????????? ??????? ?????? ????? ? Freebuff.
+freebuff-sign-in-required = ???????? Freebuff ? ??????? ? ???????.
+freebuff-runtime-description = ?????????? ??????? ????? ????? ? ?????? ???????? ?????? ???????? Freebuff.
+freebuff-sign-in-rejected = Freebuff ???????? ?????? ?????. ??????? ?????? ? Freebuff.
+freebuff-keychain-unavailable = Не удалось прочитать токен Freebuff из системного хранилища учётных данных.
+freebuff-quota-unavailable = Freebuff не вернул квоту для этого аккаунта.

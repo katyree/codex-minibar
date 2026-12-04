@@ -1373,6 +1373,8 @@ use-two-columns = { "" }
 # English source:
 # several-accounts-of-one-provider = Several accounts of one provider
 several-accounts-of-one-provider = { "" }
+follow-t3-code-accounts = { "" }
+follow-t3-code-accounts-description = { "" }
 
 # English source:
 # separate-tabs-gives-every-instance-its-own-tab-grouped-shows-one = Separate tabs gives every instance its own tab. Grouped shows one tab per provider, with an account switcher or every account stacked.
@@ -2758,6 +2760,7 @@ antigravity-default-profile = { "" }
 
 # antigravity-isolated-profile = Select a signed-in T3 Code profile, or set GEMINI_HOME to this folder and run agy acp --login in SSH mode.
 antigravity-isolated-profile = { "" }
+antigravity-renewal-failed = { "" }
 
 # English source:
 # grok-cli = Grok CLI
@@ -4049,6 +4052,11 @@ taskbar-show-pace = { "" }
 # English source:
 # taskbar-show-pace-description = A mark where usage would be right now at an even burn.
 taskbar-show-pace-description = { "" }
+taskbar-all-accounts = { "" }
+taskbar-all-accounts-description = { "" }
+taskbar-all-accounts-title = { "" }
+taskbar-accounts-free = { "" }
+taskbar-accounts-next = { "" }
 
 # English source:
 # taskbar-menu-edit = Edit this widget
@@ -4585,3 +4593,24 @@ currency-symbol-before = Before amount
 currency-symbol-after = After amount
 currency-source = Rates by Exchange Rate API
 reads-workbuddy-token-history-from-your-local-workbuddy-transcripts = { "" }
+
+# Daily hours
+freebuff-daily-hours = { "" }
+# Wallet
+freebuff-wallet = { "" }
+# Freebuff CLI folder
+freebuff-cli-folder = { "" }
+# Folder containing the Freebuff launcher. Leave blank to find it automatically.
+freebuff-cli-folder-description = { "" }
+# Found a Freebuff sign-in on this device.
+freebuff-sign-in-found = { "" }
+# Open Freebuff and sign in.
+freebuff-sign-in-required = { "" }
+# Reads daily hours and the wallet balance from your Freebuff account.
+freebuff-runtime-description = { "" }
+# Freebuff rejected your sign-in. Sign in again in Freebuff.
+freebuff-sign-in-rejected = { "" }
+# The Freebuff token could not be read from your system credential store.
+freebuff-keychain-unavailable = { "" }
+# Freebuff did not report a quota for this account.
+freebuff-quota-unavailable = { "" }

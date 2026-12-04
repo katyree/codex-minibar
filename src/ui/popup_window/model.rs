@@ -196,6 +196,7 @@ pub(crate) enum Card<'a> {
     /// arrived yet.
     UsageLoading,
     Credits {
+        title: &'static str,
         value: String,
     },
     /// Cards that must stay glued together (an instance section or an
@@ -248,6 +249,21 @@ impl Card<'_> {
     }
 }
 
+/// The heading's account text: a name the user gave the instance replaces
+/// the account the provider reports (an email or organization), as it does
+/// for every provider; the reported account only names unnamed instances.
+pub(crate) fn account_heading(
+    instance_name: Option<String>,
+    reported: Option<&str>,
+) -> Option<String> {
+    instance_name.or_else(|| {
+        reported
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned)
+    })
+}
+
 /// Titles of the monthly, 5-hour and secondary quota windows of a driver.
 pub(crate) fn limit_labels(kind: ProviderKind) -> (&'static str, &'static str, &'static str) {
     let titles = crate::providers::registry::descriptor(kind).limit_titles;
@@ -288,9 +304,10 @@ pub(crate) fn provider_cards<'a>(
             .flatten(),
         account_name: (options.show_account_name && !single_openrouter_account)
             .then(|| {
-                Some(provider.display_name())
-                    .filter(|name| name != kind.display_name())
-                    .or_else(|| limits.account_name.clone())
+                account_heading(
+                    Some(provider.display_name()).filter(|name| name != kind.display_name()),
+                    limits.account_name.as_deref(),
+                )
             })
             .flatten(),
         balance_microusd: single_openrouter_account
@@ -602,7 +619,14 @@ pub(crate) fn provider_cards<'a>(
                 }),
                 credits: Some(credits),
             }),
-            _ => cards.push(Card::Credits { value }),
+            _ => cards.push(Card::Credits {
+                title: if kind == ProviderKind::Freebuff {
+                    crate::providers::registry::credits_label(kind)
+                } else {
+                    crate::i18n::tr("credits-338f52")
+                },
+                value,
+            }),
         }
     }
     cards
@@ -896,7 +920,7 @@ pub(crate) fn usage_amount_label(
     ))
 }
 
-fn format_usage_amount(value: f64) -> String {
+pub(super) fn format_usage_amount(value: f64) -> String {
     if value == 0.0 {
         return "0".into();
     }

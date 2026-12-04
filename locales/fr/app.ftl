@@ -888,6 +888,8 @@ use-two-columns = Utiliser deux colonnes
 
 # src/ui/settings_window/customize.rs
 several-accounts-of-one-provider = Plusieurs comptes d'un même fournisseur
+follow-t3-code-accounts = Ajouter automatiquement les comptes T3 Code
+follow-t3-code-accounts-description = Chaque compte Antigravity connecté dans T3 Code obtient ici sa propre instance, avec son nom dans T3 Code.
 
 # src/ui/settings_window/customize.rs
 separate-tabs-gives-every-instance-its-own-tab-grouped-shows-one = Des onglets séparés donnent à chaque instance son propre onglet. Groupé affiche un onglet par fournisseur, avec un sélecteur de compte ou chaque compte empilé.
@@ -1913,8 +1915,9 @@ cursor-app = Application Cursor
 # src/ui/settings_window/providers.rs
 antigravity-app = Application Antigravity
 antigravity-profile-folder = Dossier du profil Antigravity
-antigravity-default-profile = Laissez ce champ vide pour utiliser la session agy par défaut ou sélectionnez le dossier GEMINI_HOME d’un profil déjà connecté.
-antigravity-isolated-profile = Sélectionnez un profil T3 Code déjà connecté ou définissez GEMINI_HOME sur ce dossier et exécutez agy acp --login en mode SSH.
+antigravity-default-profile = Laissez vide pour utiliser la connexion agy par défaut, ou choisissez le GEMINI_HOME d’un profil connecté.
+antigravity-isolated-profile = Choisissez un profil T3 Code connecté, ou définissez GEMINI_HOME sur ce dossier et lancez agy acp --login en mode SSH.
+antigravity-renewal-failed = La session de ce profil Antigravity a expiré et agy n'a pas pu la renouveler ; ouvrez ce compte dans T3 Code ou lancez agy acp avec ce profil
 
 # src/ui/settings_window/providers.rs
 grok-cli = Grok CLI
@@ -2816,6 +2819,11 @@ taskbar-show-values = Afficher les pourcentages
 taskbar-show-values-description = Les pourcentages des quotas sur le widget.
 taskbar-show-pace = Afficher le rythme
 taskbar-show-pace-description = Un repère là où en serait l'utilisation maintenant à un rythme régulier.
+taskbar-all-accounts = Combiner tous les comptes
+taskbar-all-accounts-description = Affiche le total de tous les comptes activés de ce fournisseur : la moyenne restante et combien ont encore du quota. La fenêtre liste chaque compte.
+taskbar-all-accounts-title = { $provider } · tous les comptes
+taskbar-accounts-free = Comptes avec quota : { $free } sur { $total }
+taskbar-accounts-next = Prochain de retour dans { $time } · { $clock }
 taskbar-menu-edit = Modifier ce widget
 taskbar-content = Contenu
 taskbar-content-hint = Ce que le widget écrit à côté de son graphique.
@@ -3136,3 +3144,14 @@ currency-symbol-before = Avant le montant
 currency-symbol-after = Après le montant
 currency-source = Taux fournis par Exchange Rate API
 reads-workbuddy-token-history-from-your-local-workbuddy-transcripts = Lit l’historique des tokens dans vos journaux de session WorkBuddy locaux.
+
+freebuff-daily-hours = Heures quotidiennes
+freebuff-wallet = Portefeuille
+freebuff-cli-folder = Dossier de la CLI Freebuff
+freebuff-cli-folder-description = Dossier contenant le lanceur Freebuff. Laissez ce champ vide pour le détecter automatiquement.
+freebuff-sign-in-found = Une connexion ? Freebuff a ?t? trouv?e sur cet appareil.
+freebuff-sign-in-required = Ouvrez Freebuff et connectez-vous.
+freebuff-runtime-description = Lit les heures quotidiennes et le solde du portefeuille de votre compte Freebuff.
+freebuff-sign-in-rejected = Freebuff a refus? la connexion. Reconnectez-vous dans Freebuff.
+freebuff-keychain-unavailable = Impossible de lire le jeton Freebuff dans le gestionnaire d’identifiants du système.
+freebuff-quota-unavailable = Freebuff n’a indiqué aucun quota pour ce compte.

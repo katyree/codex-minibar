@@ -27,10 +27,11 @@ pub enum ProviderKind {
     WorkBuddy,
     Junie,
     Muse,
+    Freebuff,
 }
 
 impl ProviderKind {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Codex,
         Self::Claude,
         Self::Cursor,
@@ -44,6 +45,7 @@ impl ProviderKind {
         Self::WorkBuddy,
         Self::Junie,
         Self::Muse,
+        Self::Freebuff,
     ];
 
     pub const fn id(self) -> &'static str {
@@ -917,6 +919,42 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
         metrics: MUSE_METRICS,
         default_tray_metrics: &["muse-ai.weekly"],
     },
+    ProviderDescriptor {
+        kind: ProviderKind::Freebuff,
+        id: "freebuff",
+        display_name: "Freebuff",
+        icon: "freebuff",
+        brand_rgb: (96, 96, 96),
+        icon_rgb: ThemedRgb {
+            light: (51, 51, 51),
+            dark: WHITE,
+        },
+        spend_rgb: ThemedRgb::same((96, 96, 96)),
+        series_rgb: ThemedRgb::same((96, 96, 96)),
+        supports_activation: false,
+        include_in_total_spend: false,
+        supports_multiple_instances: false,
+        config_folder: false,
+        banked_resets: BankedResets::Unsupported,
+        credits: Credits::AsReported,
+        usage_stats: UsageStats::Unsupported,
+        usage_value: UsageValue::EstimatedTokens,
+        spending_strips: false,
+        balance_only: false,
+        monthly_only: false,
+        limit_titles: LimitTitles::single("freebuff-daily-hours"),
+        default_refresh_seconds: 60,
+        activation_state_file: "activation-freebuff.toml",
+        pricing_prefixes: &[],
+        status_page: None,
+        metrics: &[MetricDescriptor::new(
+            "freebuff.daily",
+            "Daily hours",
+            "freebuff-daily-hours",
+            MetricSource::Primary,
+        )],
+        default_tray_metrics: &["freebuff.daily"],
+    },
 ];
 
 pub const fn descriptor(provider: ProviderKind) -> &'static ProviderDescriptor {
@@ -975,6 +1013,14 @@ pub fn credits_brick_id(provider: ProviderKind) -> String {
     format!("{}.credits", descriptor(provider).id)
 }
 
+pub fn credits_label(provider: ProviderKind) -> &'static str {
+    crate::i18n::tr(if provider == ProviderKind::Freebuff {
+        "freebuff-wallet"
+    } else {
+        "credits"
+    })
+}
+
 pub fn usage_brick_id(provider: ProviderKind) -> String {
     format!("{}.usage", descriptor(provider).id)
 }
@@ -1024,7 +1070,7 @@ pub fn brick_label(provider: ProviderKind, brick_id: &str) -> String {
         return crate::i18n::tr("banked-resets").into();
     }
     if brick_id == credits_brick_id(provider) {
-        return crate::i18n::tr("credits").into();
+        return credits_label(provider).into();
     }
     if brick_id == usage_brick_id(provider) {
         return crate::i18n::tr("usage-stats-7b9e1a").into();

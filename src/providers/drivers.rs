@@ -49,6 +49,7 @@ pub(crate) fn driver(kind: ProviderKind) -> &'static Driver {
         ProviderKind::WorkBuddy => &crate::providers::workbuddy::DRIVER,
         ProviderKind::Junie => &crate::providers::junie::DRIVER,
         ProviderKind::Muse => &crate::providers::muse::DRIVER,
+        ProviderKind::Freebuff => &crate::providers::freebuff::DRIVER,
     }
 }
 

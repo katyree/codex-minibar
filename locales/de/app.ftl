@@ -887,6 +887,8 @@ use-two-columns = Verwenden Sie zwei Spalten
 
 # src/ui/settings_window/customize.rs
 several-accounts-of-one-provider = Mehrere Konten eines Anbieters
+follow-t3-code-accounts = T3-Code-Konten automatisch hinzufügen
+follow-t3-code-accounts-description = Jedes Antigravity-Konto, mit dem Sie sich in T3 Code anmelden, erhält hier eine eigene Instanz mit seinem Namen aus T3 Code.
 
 # src/ui/settings_window/customize.rs
 separate-tabs-gives-every-instance-its-own-tab-grouped-shows-one = Separate Registerkarten geben jeder Instanz eine eigene Registerkarte. „Gruppiert“ zeigt eine Registerkarte pro Anbieter, mit einem Kontowechsler oder jedem gestapelten Konto.
@@ -1912,8 +1914,9 @@ cursor-app = Cursor-App
 # src/ui/settings_window/providers.rs
 antigravity-app = Antigravity-App
 antigravity-profile-folder = Antigravity-Profilordner
-antigravity-default-profile = Lassen Sie das Feld leer, um die Standardanmeldung von agy zu verwenden, oder wählen Sie den GEMINI_HOME-Ordner eines angemeldeten Profils.
-antigravity-isolated-profile = Wählen Sie ein angemeldetes T3 Code-Profil oder setzen Sie GEMINI_HOME auf diesen Ordner und führen Sie agy acp --login im SSH-Modus aus.
+antigravity-default-profile = Leer lassen, um die Standardanmeldung von agy zu verwenden, oder das GEMINI_HOME eines angemeldeten Profils auswählen.
+antigravity-isolated-profile = Ein angemeldetes T3-Code-Profil auswählen oder GEMINI_HOME auf diesen Ordner setzen und agy acp --login im SSH-Modus ausführen.
+antigravity-renewal-failed = Die Sitzung dieses Antigravity-Profils ist abgelaufen und agy konnte sie nicht erneuern; öffnen Sie dieses Konto in T3 Code oder führen Sie agy acp mit diesem Profil aus
 
 # src/ui/settings_window/providers.rs
 grok-cli = Grok CLI
@@ -2809,6 +2812,11 @@ taskbar-show-values = Prozentwerte anzeigen
 taskbar-show-values-description = Die Prozentwerte der Kontingente im Widget.
 taskbar-show-pace = Tempo anzeigen
 taskbar-show-pace-description = Eine Markierung, wo die Nutzung bei gleichmäßigem Verbrauch jetzt läge.
+taskbar-all-accounts = Alle Konten zusammenfassen
+taskbar-all-accounts-description = Zeigt die Summe aller aktivierten Konten dieses Anbieters: den durchschnittlichen Rest und wie viele noch Kontingent haben. Das Popup listet jedes Konto.
+taskbar-all-accounts-title = { $provider } · alle Konten
+taskbar-accounts-free = Konten mit Kontingent: { $free } von { $total }
+taskbar-accounts-next = Nächstes wieder verfügbar in { $time } · { $clock }
 taskbar-menu-edit = Dieses Widget bearbeiten
 taskbar-content = Inhalt
 taskbar-content-hint = Was das Widget neben seiner Grafik anzeigt.
@@ -3129,3 +3137,14 @@ currency-symbol-before = Vor dem Betrag
 currency-symbol-after = Nach dem Betrag
 currency-source = Kurse von Exchange Rate API
 reads-workbuddy-token-history-from-your-local-workbuddy-transcripts = Liest den Tokenverlauf aus Ihren lokalen WorkBuddy-Sitzungsprotokollen.
+
+freebuff-daily-hours = Tagesstunden
+freebuff-wallet = Guthaben
+freebuff-cli-folder = Ordner der Freebuff-CLI
+freebuff-cli-folder-description = Ordner mit dem Freebuff-Programm. Leer lassen, um es automatisch zu finden.
+freebuff-sign-in-found = Eine Anmeldung bei Freebuff wurde auf diesem Ger?t gefunden.
+freebuff-sign-in-required = Freebuff ?ffnen und anmelden.
+freebuff-runtime-description = Liest Tagesstunden und Guthaben aus deinem Freebuff-Konto.
+freebuff-sign-in-rejected = Freebuff hat die Anmeldung abgelehnt. Melde dich erneut bei Freebuff an.
+freebuff-keychain-unavailable = Das Freebuff-Token konnte nicht aus dem Anmeldedatenspeicher des Systems gelesen werden.
+freebuff-quota-unavailable = Freebuff hat kein Kontingent für dieses Konto gemeldet.

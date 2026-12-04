@@ -69,9 +69,13 @@ Codex Minibar reads quota data from locally authenticated provider sessions and 
 
 Click the tray icon for a native popup with the current plan, five-hour and weekly windows,
 credits, reset countdowns and usage pace of every enabled provider: Codex, Claude, Cursor,
-OpenCode Zen, OpenCode Go, OpenRouter, Antigravity, Grok, Kiro, and Command Code. Providers are
+OpenCode Zen, OpenCode Go, OpenRouter, Antigravity, Grok, Kiro, Command Code, and Freebuff. Providers are
 enabled independently in **Settings → Providers** and refresh independently. Antigravity, Grok,
 Kiro and Command Code show subscription quota rather than unrelated API billing.
+
+Freebuff shows your daily hours, reset time, and wallet balance. Enable Freebuff
+in **Settings → Providers** after signing in to Freebuff Desktop or the CLI.
+On Linux, use the CLI when Desktop stores its sign-in in the system keyring.
 
 ### Several accounts and your own Home
 
@@ -137,6 +141,9 @@ See spending per key and manage OpenRouter API keys from the popup's OpenRouter 
   a weather-button glance, progress rings, nested rings, dials, bars or level
   meters, with a pace mark on the graphics. Hover one for a flyout with every quota and its reset
   time; click it to open the popup on Home or that provider's tab, at that end of the taskbar.
+  With several accounts of one provider, **Combine all accounts** turns a widget into their
+  total: each quota shows the average left and how many accounts still have some, and the
+  flyout says when the next spent account comes back.
 - Ongoing Codex, Claude and Cursor incidents from their public status pages, with an optional
   notification when a new incident starts. Only components that affect each provider's coding
   tools count.

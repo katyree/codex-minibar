@@ -613,6 +613,8 @@ start-editing = Começar a editar
 use-two-columns = Usar duas colunas
 
 several-accounts-of-one-provider = Várias contas do mesmo provedor
+follow-t3-code-accounts = Adicionar contas do T3 Code automaticamente
+follow-t3-code-accounts-description = Cada conta do Antigravity que você conectar no T3 Code ganha sua própria instância aqui, com o nome usado no T3 Code.
 
 separate-tabs-gives-every-instance-its-own-tab-grouped-shows-one = Abas separadas dá uma aba a cada instância. Agrupado mostra uma aba por provedor, com um seletor de contas ou todas as contas empilhadas.
 
@@ -1306,8 +1308,9 @@ cursor-app = Aplicativo Cursor
 
 antigravity-app = Aplicativo Antigravity
 antigravity-profile-folder = Pasta do perfil do Antigravity
-antigravity-default-profile = Deixe o campo em branco para usar a sessão padrão do agy ou selecione a pasta GEMINI_HOME de um perfil com sessão iniciada.
-antigravity-isolated-profile = Selecione um perfil do T3 Code com sessão iniciada ou defina GEMINI_HOME como esta pasta e execute agy acp --login no modo SSH.
+antigravity-default-profile = Deixe em branco para usar o login padrão do agy, ou selecione o GEMINI_HOME de um perfil já conectado.
+antigravity-isolated-profile = Selecione um perfil do T3 Code já conectado, ou defina GEMINI_HOME para esta pasta e rode agy acp --login no modo SSH.
+antigravity-renewal-failed = A sessão deste perfil do Antigravity expirou e o agy não conseguiu renová-la; abra esta conta no T3 Code ou rode agy acp com este perfil
 
 grok-cli = Grok CLI
 
@@ -1910,6 +1913,11 @@ taskbar-show-values = Mostrar porcentagens
 taskbar-show-values-description = As porcentagens das cotas no widget.
 taskbar-show-pace = Mostrar ritmo
 taskbar-show-pace-description = Uma marca onde o uso estaria agora com um consumo uniforme.
+taskbar-all-accounts = Juntar todas as contas
+taskbar-all-accounts-description = Mostra o total de todas as contas ativas deste provedor: a média que sobra e quantas ainda têm cota. O popup lista cada conta.
+taskbar-all-accounts-title = { $provider } · todas as contas
+taskbar-accounts-free = Contas com cota: { $free } de { $total }
+taskbar-accounts-next = Próxima volta em { $time } · { $clock }
 taskbar-menu-edit = Editar este widget
 taskbar-content = Conteúdo
 taskbar-content-hint = O que o widget escreve ao lado do gráfico.
@@ -2230,3 +2238,14 @@ currency-symbol-before = Antes do valor
 currency-symbol-after = Depois do valor
 currency-source = Cotações da Exchange Rate API
 reads-workbuddy-token-history-from-your-local-workbuddy-transcripts = Lê o histórico de tokens dos seus registros locais de sessões do WorkBuddy.
+
+freebuff-daily-hours = Horas diárias
+freebuff-wallet = Carteira
+freebuff-cli-folder = Pasta da CLI do Freebuff
+freebuff-cli-folder-description = Pasta que contém o executável do Freebuff. Deixe em branco para encontrá-lo automaticamente.
+freebuff-sign-in-found = Uma sess?o do Freebuff foi encontrada neste dispositivo.
+freebuff-sign-in-required = Abra o Freebuff e entre na sua conta.
+freebuff-runtime-description = L? as horas di?rias e o saldo da carteira da sua conta Freebuff.
+freebuff-sign-in-rejected = O Freebuff rejeitou sua sess?o. Entre novamente no Freebuff.
+freebuff-keychain-unavailable = Não foi possível ler o token do Freebuff no armazenamento de credenciais do sistema.
+freebuff-quota-unavailable = O Freebuff não informou uma cota para esta conta.

@@ -1,11 +1,17 @@
 //! Antigravity subscription quota using official agy and ACP sign-ins.
 
+mod cli_usage;
+mod identity;
 mod profile;
+mod renew;
 mod usage;
+
+pub mod t3_sync;
 
 use std::{
     env,
     path::{Path, PathBuf},
+    sync::{Arc, atomic::AtomicBool},
     time::Duration,
 };
 
@@ -24,6 +30,8 @@ use crate::{
     quota::limits::{AdditionalLimit, LimitWindow, RateLimits},
 };
 
+pub use renew::is_discard_url_request;
+
 /// `agy` stores its session with go-keyring under this service and user:
 /// the Windows credential target is `service:user`, and the Secret Service
 /// item carries them as `service` and `username` attributes.
@@ -32,9 +40,6 @@ const CREDENTIAL_USER: &str = "antigravity";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const API_BASE: &str = "https://cloudcode-pa.googleapis.com";
 const QUOTA_API_BASE: &str = "https://daily-cloudcode-pa.googleapis.com";
-// The generic client identity returns model availability, including synthetic
-// full quotas. The Hub client family exposes Antigravity subscription usage.
-const USER_AGENT: &str = "antigravity/hub/2.9.1 windows/amd64";
 #[cfg(windows)]
 const CLI_NAMES: &[&str] = &["agy.exe", "agy.cmd", "agy.ps1", "agy.bat"];
 #[cfg(not(windows))]
@@ -44,6 +49,11 @@ pub struct AntigravityClient {
     agent: ureq::Agent,
     cli_folder: Option<PathBuf>,
     profile: Option<profile::Profile>,
+    /// The generic client identity returns model availability, including
+    /// synthetic full quotas; the `agy` CLI identity sees subscription usage.
+    identity: identity::ClientIdentity,
+    /// The last `agy usage` failure, logged once rather than every refresh.
+    cli_error: Option<String>,
 }
 
 impl AntigravityClient {
@@ -53,8 +63,10 @@ impl AntigravityClient {
                 .timeout(REQUEST_TIMEOUT)
                 .redirects(0)
                 .build(),
+            identity: identity::ClientIdentity::new(cli_folder.clone()),
             cli_folder,
             profile: None,
+            cli_error: None,
         }
     }
 
@@ -81,16 +93,43 @@ impl Default for AntigravityClient {
 }
 
 impl LimitProvider for AntigravityClient {
-    fn read_limits(&mut self) -> Result<RateLimits> {
+    fn set_cancellation(&mut self, cancelled: Arc<AtomicBool>) {
         if let Some(profile) = &mut self.profile {
-            let (session, project) = profile.session(&self.agent)?;
+            profile.set_retired_flag(cancelled);
+        }
+    }
+
+    fn read_limits(&mut self) -> Result<RateLimits> {
+        // agy's own quota check first; the direct requests below remain for
+        // the desktop app alone, older agy releases and old ACP sign-ins.
+        match self.read_cli_usage() {
+            Some(Ok(limits)) => {
+                self.cli_error = None;
+                return Ok(limits);
+            }
+            Some(Err(error)) => {
+                let message = format!("{error:#}");
+                if self.cli_error.as_deref() != Some(message.as_str()) {
+                    crate::platform::logger::info(format!(
+                        "Antigravity `agy usage` failed, reading the quota directly: {message}"
+                    ));
+                }
+                self.cli_error = Some(message);
+            }
+            None => {}
+        }
+        let user_agent = self.identity.user_agent();
+        if let Some(profile) = &mut self.profile {
+            let (session, project) = profile.session(&self.agent, self.cli_folder.as_deref())?;
             return read_remote_limits_for_project(
                 &self.agent,
                 API_BASE,
                 QUOTA_API_BASE,
                 &session.access_token,
                 project,
-            );
+                &user_agent,
+            )
+            .map(|limits| signed_in_as(limits, session.email));
         }
         let session = self.fresh_session()?;
         read_remote_limits_for_project(
@@ -99,8 +138,44 @@ impl LimitProvider for AntigravityClient {
             QUOTA_API_BASE,
             &session.access_token,
             None,
+            &user_agent,
         )
+        .map(|limits| signed_in_as(limits, session.email))
     }
+}
+
+impl AntigravityClient {
+    /// `None` when agy cannot read this instance: no CLI is installed, or a
+    /// profile has no CLI sign-in to copy.
+    fn read_cli_usage(&self) -> Option<Result<RateLimits>> {
+        let cli_folder = self.cli_folder.as_deref();
+        match &self.profile {
+            Some(profile) => profile.read_cli_usage(cli_folder),
+            None => {
+                let program = cli_available(cli_folder)?;
+                Some(
+                    cli_usage::read_default(&program)
+                        .map(|limits| signed_in_as(limits, default_session_email())),
+                )
+            }
+        }
+    }
+}
+
+/// The default sign-in's account, best effort: the quota comes from
+/// `agy usage`, so an unreadable credential only hides the account name.
+fn default_session_email() -> Option<String> {
+    credential_blob()
+        .and_then(|blob| parse_credential_blob(&blob))
+        .ok()
+        .and_then(|session| session.email)
+}
+
+/// Names the signed-in account, which tells accounts apart in the popup when
+/// "Show account name" is on.
+fn signed_in_as(mut limits: RateLimits, email: Option<String>) -> RateLimits {
+    limits.account_name = email;
+    limits
 }
 
 pub(crate) static DRIVER: Driver = Driver {
@@ -222,6 +297,8 @@ pub fn desktop_app(explicit: Option<&Path>) -> Option<PathBuf> {
 struct AntigravitySession {
     access_token: String,
     expires_at: Option<DateTime<Utc>>,
+    /// The Google account agy signed in with, when its token file names it.
+    email: Option<String>,
 }
 
 fn recover_stale_session(
@@ -267,6 +344,29 @@ fn cli_candidates(explicit: Option<&Path>) -> Vec<PathBuf> {
             user_bins: false,
         },
     )
+}
+
+/// T3 Code's home, resolved as T3 Code does (`DesktopStatePaths.ts`):
+/// `T3CODE_HOME` trimmed, or `~/.t3` when it is unset or blank. T3 Code
+/// resolves a relative `T3CODE_HOME` against its own working folder, which
+/// Minibar cannot know, so that gives `None` rather than another install.
+fn t3_code_home() -> Option<PathBuf> {
+    t3_code_home_from(env::var_os("T3CODE_HOME"), || {
+        directories::BaseDirs::new().map(|dirs| dirs.home_dir().to_path_buf())
+    })
+}
+
+fn t3_code_home_from(
+    configured: Option<std::ffi::OsString>,
+    home: impl FnOnce() -> Option<PathBuf>,
+) -> Option<PathBuf> {
+    let configured = configured
+        .map(|value| value.to_string_lossy().trim().to_owned())
+        .filter(|value| !value.is_empty());
+    match configured {
+        Some(value) => Some(PathBuf::from(value)).filter(|path| path.is_absolute()),
+        None => home().map(|home| home.join(".t3")),
+    }
 }
 
 fn is_desktop_app_name(path: &Path) -> bool {
@@ -335,9 +435,16 @@ fn parse_credential_blob(blob: &[u8]) -> Result<AntigravitySession> {
         .get("expiry")
         .or_else(|| token.get("expiry_date"))
         .and_then(parse_expiry);
+    let email = root
+        .get("id_token_email")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|email| !email.is_empty())
+        .map(str::to_owned);
     Ok(AntigravitySession {
         access_token,
         expires_at,
+        email,
     })
 }
 
@@ -489,6 +596,7 @@ fn read_remote_limits_for_project(
     quota_base: &str,
     access_token: &str,
     project: Option<&str>,
+    user_agent: &str,
 ) -> Result<RateLimits> {
     let metadata = json!({
         "metadata": {
@@ -497,7 +605,14 @@ fn read_remote_limits_for_project(
             "pluginType": "GEMINI"
         }
     });
-    let code_assist = post_json(agent, base, "loadCodeAssist", access_token, &metadata)?;
+    let code_assist = post_json(
+        agent,
+        base,
+        "loadCodeAssist",
+        access_token,
+        user_agent,
+        &metadata,
+    )?;
     let project = project.or_else(|| project_id(&code_assist));
     if project.is_none()
         && code_assist.get("currentTier").is_none_or(Value::is_null)
@@ -521,6 +636,7 @@ fn read_remote_limits_for_project(
         quota_base,
         "retrieveUserQuotaSummary",
         access_token,
+        user_agent,
         &request,
     )?;
     limits_from_summary(&summary, plan_name(&code_assist))
@@ -583,6 +699,7 @@ fn post_json(
     base: &str,
     operation: &str,
     access_token: &str,
+    user_agent: &str,
     body: &Value,
 ) -> Result<Value> {
     let url = format!("{base}/v1internal:{operation}");
@@ -591,7 +708,7 @@ fn post_json(
         .set("Authorization", &format!("Bearer {access_token}"))
         .set("Content-Type", "application/json")
         .set("Accept", "application/json")
-        .set("User-Agent", USER_AGENT)
+        .set("User-Agent", user_agent)
         .send_string(&body.to_string())
     {
         Err(ureq::Error::Status(403, _)) => {
@@ -624,26 +741,28 @@ fn observations_from_summary(value: &Value) -> Vec<QuotaObservation> {
                 .flatten()
                 .filter(|bucket| bucket.get("disabled").and_then(Value::as_bool) != Some(true))
                 .map(move |bucket| {
-                    let id = bucket
-                        .get("bucketId")
+                    let id = field(bucket, "bucketId", "id")
                         .and_then(Value::as_str)
                         .unwrap_or_default();
                     let cadence = bucket.get("window").and_then(Value::as_str);
                     QuotaObservation {
                         id: id.to_owned(),
-                        label: group
-                            .get("displayName")
+                        label: field(group, "displayName", "name")
                             .and_then(Value::as_str)
                             .unwrap_or_default()
                             .to_owned(),
-                        remaining_fraction: bucket
-                            .get("remainingFraction")
-                            .or_else(|| bucket.pointer("/remaining/remainingFraction"))
-                            .and_then(Value::as_f64)
-                            .filter(|fraction| {
-                                fraction.is_finite() && (0.0..=1.0).contains(fraction)
-                            }),
-                        reset_time: bucket.get("resetTime").and_then(parse_expiry),
+                        remaining_fraction: field(
+                            bucket,
+                            "remainingFraction",
+                            "remaining_fraction",
+                        )
+                        .or_else(|| bucket.pointer("/remaining/remainingFraction"))
+                        .and_then(Value::as_f64)
+                        .filter(|fraction| fraction.is_finite() && (0.0..=1.0).contains(fraction)),
+                        // An unused 5h bucket reports the Unix epoch.
+                        reset_time: field(bucket, "resetTime", "reset_time")
+                            .and_then(parse_expiry)
+                            .filter(|time| time.timestamp() > 0),
                         duration_minutes: match cadence {
                             Some("5h") => Some(300),
                             Some("weekly") => Some(WEEKLY_MINUTES),
@@ -655,6 +774,11 @@ fn observations_from_summary(value: &Value) -> Vec<QuotaObservation> {
                 })
         })
         .collect()
+}
+
+/// The quota API names fields in camelCase; `agy usage --json` in snake_case.
+fn field<'a>(value: &'a Value, camel: &str, snake: &str) -> Option<&'a Value> {
+    value.get(camel).or_else(|| value.get(snake))
 }
 
 #[derive(Clone, Copy)]
@@ -770,6 +894,24 @@ mod tests {
     };
 
     type RecordedRequests = Vec<(String, Value)>;
+    const TEST_AGENT: &str = "antigravity/cli/9.9.9 test/arch";
+
+    #[test]
+    fn reads_the_signed_in_email_beside_the_token() {
+        let raw = r#"{"token":{"access_token":"secret","expiry":"2099-01-01T00:00:00Z"},"id_token_email":" someone@example.com "}"#;
+        assert_eq!(
+            parse_credential_blob(raw.as_bytes())
+                .unwrap()
+                .email
+                .as_deref(),
+            Some("someone@example.com")
+        );
+        let unnamed = r#"{"token":{"access_token":"secret"},"id_token_email":""}"#;
+        assert_eq!(
+            parse_credential_blob(unnamed.as_bytes()).unwrap().email,
+            None
+        );
+    }
 
     #[test]
     fn parses_go_keyring_credential_wrapper() {
@@ -816,6 +958,7 @@ mod tests {
         AntigravitySession {
             access_token: "secret".into(),
             expires_at: parse_timestamp(expiry),
+            email: None,
         }
     }
 
@@ -1067,12 +1210,13 @@ mod tests {
             .timeout(Duration::from_secs(5))
             .build();
         let limits =
-            read_remote_limits_for_project(&agent, &base, &base, "test-token", None).unwrap();
+            read_remote_limits_for_project(&agent, &base, &base, "test-token", None, TEST_AGENT)
+                .unwrap();
         let requests = peer.join().unwrap();
         assert_eq!(requests.len(), 2);
         for (headers, _) in &requests {
             let headers = headers.to_ascii_lowercase();
-            assert!(headers.contains("user-agent: antigravity/hub/2.9.1 windows/amd64"));
+            assert!(headers.contains("user-agent: antigravity/cli/9.9.9 test/arch"));
             assert!(headers.contains("authorization: bearer test-token"));
         }
         assert!(
@@ -1104,8 +1248,15 @@ mod tests {
             let agent = ureq::AgentBuilder::new()
                 .timeout(Duration::from_secs(5))
                 .build();
-            let error = read_remote_limits_for_project(&agent, &base, &base, "test-token", None)
-                .unwrap_err();
+            let error = read_remote_limits_for_project(
+                &agent,
+                &base,
+                &base,
+                "test-token",
+                None,
+                TEST_AGENT,
+            )
+            .unwrap_err();
             assert_eq!(
                 crate::platform::net::is_rate_limited_error(&error),
                 status == 429
@@ -1126,7 +1277,8 @@ mod tests {
             .timeout(Duration::from_secs(5))
             .build();
         let error =
-            read_remote_limits_for_project(&agent, &base, &base, "test-token", None).unwrap_err();
+            read_remote_limits_for_project(&agent, &base, &base, "test-token", None, TEST_AGENT)
+                .unwrap_err();
         assert!(error.to_string().contains("run `agy` and sign in again"));
         assert_eq!(peer.join().unwrap().len(), 1);
     }
@@ -1275,5 +1427,25 @@ mod tests {
             plan_name(&json!({"currentTier": {"name": "Antigravity"}})).as_deref(),
             Some("Antigravity")
         );
+    }
+
+    #[test]
+    fn t3_code_home_is_resolved_like_t3_code_does() {
+        let user = || Some(PathBuf::from("user-home"));
+        let configured = if cfg!(windows) { r"C:\t3" } else { "/t3" };
+        assert_eq!(
+            t3_code_home_from(Some(format!("  {configured} ").into()), user),
+            Some(PathBuf::from(configured))
+        );
+        assert_eq!(
+            t3_code_home_from(None, user),
+            Some(Path::new("user-home").join(".t3"))
+        );
+        assert_eq!(
+            t3_code_home_from(Some("  ".into()), user),
+            Some(Path::new("user-home").join(".t3"))
+        );
+        // Relative to T3 Code's own working folder: unknown here.
+        assert_eq!(t3_code_home_from(Some("t3-home".into()), user), None);
     }
 }

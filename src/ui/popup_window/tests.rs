@@ -529,7 +529,7 @@ fn codex_credits_display_whole_grouped_counts_without_changing_the_balance() {
             assert!(
                 cards
                     .iter()
-                    .any(|card| matches!(card, Card::Credits { value } if value == expected))
+                    .any(|card| matches!(card, Card::Credits { value, .. } if value == expected))
             );
         }
     }
@@ -1239,6 +1239,24 @@ fn opencode_go_lists_every_tracked_key_on_home_and_provider_tab() {
 }
 
 #[test]
+fn account_heading_prefers_the_instance_name_over_the_login() {
+    use crate::ui::popup_window::model::account_heading;
+    assert_eq!(
+        account_heading(Some("Work".into()), Some("work@example.com")).as_deref(),
+        Some("Work")
+    );
+    assert_eq!(
+        account_heading(Some("Work".into()), None).as_deref(),
+        Some("Work")
+    );
+    assert_eq!(
+        account_heading(None, Some("ada@example.com")).as_deref(),
+        Some("ada@example.com")
+    );
+    assert_eq!(account_heading(None, Some("  ")), None);
+}
+
+#[test]
 fn duplicate_account_names_keep_separate_heading_identities() {
     let limits = RateLimits {
         openrouter_accounts: ["account-a", "account-b"]
@@ -1286,6 +1304,45 @@ fn two_columns_only_widen_home_and_usage_for_every_provider() {
             assert!(!PopupView::Provider(provider.into()).uses_two_columns(enabled));
             assert!(!PopupView::Group(provider).uses_two_columns(enabled));
         }
+    }
+}
+
+#[test]
+fn freebuff_has_the_same_daily_limit_and_wallet_on_home_and_provider_tab() {
+    let limits = RateLimits {
+        primary: LimitWindow {
+            used_percent: Some(40),
+            duration_minutes: Some(24 * 60),
+            ..LimitWindow::default()
+        },
+        credits: crate::quota::limits::Credits {
+            has_credits: true,
+            balance: Some("2.4".into()),
+            ..Default::default()
+        },
+        ..RateLimits::default()
+    };
+    for surface in [PopupSurface::HomeTab, PopupSurface::ProviderTab] {
+        let cards = test_cards(
+            ProviderKind::Freebuff,
+            true,
+            &limits,
+            &all_visible(),
+            surface,
+            true,
+            true,
+            true,
+        );
+        assert!(cards.iter().any(|card| matches!(card,
+            Card::Limit { title, window, .. }
+                if title == &crate::i18n::tr("freebuff-daily-hours").to_uppercase()
+                && window.used_percent == Some(40)
+        )));
+        assert!(cards.iter().any(|card| matches!(card,
+            Card::Credits { title, value }
+                if *title == crate::i18n::tr("freebuff-wallet")
+                && value == &crate::i18n::format("hours-h", &[("hours", "2.4".into())])
+        )));
     }
 }
 
