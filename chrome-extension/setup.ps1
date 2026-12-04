@@ -45,4 +45,4 @@ $config = [ordered]@{
 [IO.File]::WriteAllText($hostManifest, ($config | ConvertTo-Json))
 New-Item -Path $hostKey -Force | Out-Null
 Set-Item -LiteralPath $hostKey -Value $hostManifest
-Write-Host 'Muse Chrome connection registered. Leave Muse open in Chrome and click Connect to Minibar.'
+Write-Host 'Muse Chrome connection registered. In your signed-in Chrome profile, click Connect to Minibar.'
