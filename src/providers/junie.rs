@@ -229,10 +229,12 @@ impl QuotaNumber {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
 struct CentralQuota {
+    #[serde(alias = "usedDollars")]
     used_dollars: QuotaNumber,
+    #[serde(alias = "maxDollars")]
     max_dollars: QuotaNumber,
+    #[serde(alias = "refillNext")]
     refill_next: Option<i64>,
 }
 
@@ -410,6 +412,25 @@ mod tests {
         assert!(quota.account_name.is_none());
         assert!(quota.primary.used_percent.is_none());
     }
+    #[test]
+    fn central_accepts_snake_case_quota_and_refill() {
+        let quota = parse_central(
+            br#"{"used_dollars":"2.5","max_dollars":"40","refill_next":1793491199999}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            quota.secondary_usage_amount,
+            Some(UsageAmount {
+                used: 2.5,
+                limit: 40.0
+            })
+        );
+        assert_eq!(
+            quota.secondary.resets_at.unwrap().timestamp_millis(),
+            1793491199999
+        );
+    }
+
     #[test]
     fn unavailable_or_invalid_quota_is_not_zero_usage() {
         for json in [
