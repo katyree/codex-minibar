@@ -200,6 +200,10 @@ fn main() {
     if codex_minibar::providers::antigravity::is_discard_url_request() {
         return;
     }
+    #[cfg(windows)]
+    if codex_minibar::providers::muse::chrome::is_native_request() {
+        std::process::exit(codex_minibar::providers::muse::chrome::run_native_host());
+    }
     if codex_minibar::surfaces::status::is_cli_request() {
         std::process::exit(codex_minibar::surfaces::status::run_cli());
     }

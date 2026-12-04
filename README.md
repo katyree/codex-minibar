@@ -40,18 +40,11 @@ Download Windows builds from [this fork's releases](https://github.com/katyree/c
 
 ## Connect Muse from Chrome
 
-This fork also supports the personal agent at [muse.ai](https://muse.ai/), separate from Muse Code CLI. Home and tray widgets show its weekly subscription percentage and reset time. The provider also reports the plan name when available. It does not estimate token totals, top-up balances, or local spend history.
+This fork tracks weekly subscription usage for the personal agent at [muse.ai](https://muse.ai/). Enable **Muse** under **Settings → Providers** to show the percentage and reset time in the popup and tray.
 
-Connect your account in Minibar:
+On Windows, use the [local Chrome extension](chrome-extension/README.md) to connect your existing Muse sign-in. Chrome keeps the session cookie and sends the quota numbers directly to Minibar. The extension is included in this repository and attached as a ZIP to releases.
 
-1. Enable **Muse** in **Settings → Providers**, or choose **Add provider** when upgrading.
-2. Sign in to muse.ai in Chrome. Press **F12**, select **Network**, and open Muse's **Settings → General**.
-3. Select the POST request to muse.ai that loads subscription usage. Under **Headers → Request Headers**, copy only the **Cookie** header value.
-4. In Minibar's Muse settings, choose **Add credential**, paste the value, and choose **Check and save**.
-
-Minibar validates the session before saving it with Windows user-scoped DPAPI encryption outside the settings file. Keep the credential private. Do not share a Cookie header, copied request, or HAR file. If Muse signs you out, sign in again and use **Replace credential**. **Remove** forgets Minibar's saved session without changing your Chrome sign-in.
-
-Muse uses a private website request rather than a public quota API. Minibar discovers its subscription action from Muse's current website files and retries discovery when that action changes. A website change can still require a provider update. Missing usage reports an error rather than zero usage.
+Existing manual credentials are kept in protected storage and resume being used if you unregister the Chrome connection. Muse quota tracking depends on the website's subscription request and may need an update if Muse changes it.
 
 ## Overview
 

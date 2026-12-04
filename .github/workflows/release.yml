@@ -92,6 +92,18 @@ jobs:
           }
           .\build.ps1 -Arch ${{ matrix.arch }}
 
+      - name: Package the Muse Chrome extension
+        shell: pwsh
+        run: |
+          $extension = "chrome-extension"
+          node --test "$extension/background.test.cjs"
+          if ($LASTEXITCODE -ne 0) { throw "Muse Chrome extension test failed" }
+          $files = @("manifest.json", "background.js", "muse.js", "popup.html",
+            "popup.js", "popup.css", "setup.ps1", "README.md") |
+            ForEach-Object { Join-Path $extension $_ }
+          $version = "${{ needs.version.outputs.version }}"
+          Compress-Archive -LiteralPath $files -DestinationPath "dist/$version/codex-minibar-$version-muse-chrome.zip"
+
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7
         with:

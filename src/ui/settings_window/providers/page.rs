@@ -36,6 +36,12 @@ fn status_line(instance: &ProviderInstance, status: &InstallStatus) -> (String, 
         ProviderReadiness::Ready => Some(Dot::Success),
         ProviderReadiness::NeedsSetup => Some(Dot::Caution),
     };
+    #[cfg(windows)]
+    if instance.driver == ProviderKind::Muse
+        && status.app.as_deref() == Some(crate::providers::muse::chrome::SOURCE_NAME)
+    {
+        return (crate::providers::muse::chrome::SOURCE_NAME.into(), dot);
+    }
     if copy.credential == Credential::KeyAccounts {
         let keys = instance
             .openrouter

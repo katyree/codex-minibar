@@ -2712,7 +2712,7 @@ junie-provider-help = Reads JetBrains AI credits shared by Junie and AI Assistan
 junie-ide-cache = JetBrains IDE quota cache
 
 # Muse personal-agent subscription (muse.ai)
-muse-provider-help = Reads weekly muse.ai subscription usage with a Chrome session credential saved in Windows user storage. This is separate from Muse Code CLI.
+muse-provider-help = Tracks weekly muse.ai subscription usage. On Windows, use the Minibar Chrome extension or a saved session credential. This is separate from Muse Code CLI.
 muse-browser-session = Muse Chrome session
 muse-cookie-header = Cookie header value
 muse-cookie-placeholder = Paste the Cookie header value from muse.ai

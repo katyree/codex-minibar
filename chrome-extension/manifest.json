@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Codex Minibar for Muse",
+  "version": "1.0.0",
+  "description": "Share weekly Muse usage with Codex Minibar on this PC.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAj4zb5tSgz55csVFlhxU/2wlPIIePqQD8LptP1lxrtY/jzi1MrsPlmDaqDWv2lleMv/erJNhLwO6o8GF5eeF3AIRIrWqgcMFstbP0e8mmp4APsF2K7pz/yJSqlxGjmtfFdzFsymIqAJzQJCf0Qk543j+2lZoCJJwv7EZ3ND7FJOXM7/pysSnm39ides8ZdKqPwFia9n+3nzbSaJNtALr/VNxWUqR4Lk10pZ4OZ1XOIauL0Aq41WJ02HdQ+mv6SnlHgH85qjIOqsGkaEIs2eJoG+EmqEtvnztOO5fQ3bTExbZg74sXeOIqv9zt8UkHr2KpzQ9R3HOMa0X6/Zb/HoDVWQIDAQAB",
+  "permissions": [
+    "alarms",
+    "nativeMessaging",
+    "scripting",
+    "storage"
+  ],
+  "optional_host_permissions": [
+    "https://muse.ai/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "incognito": "not_allowed",
+  "minimum_chrome_version": "120"
+}

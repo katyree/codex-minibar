@@ -1,6 +1,9 @@
 //! muse.ai personal-agent quota, separate from the Muse Code CLI product.
 //! Session credentials are supplied in Settings and kept in protected storage.
 
+#[cfg(windows)]
+pub mod chrome;
+
 use crate::{
     platform::{net, secrets},
     providers::{
@@ -104,6 +107,14 @@ fn start_worker(instance: &ProviderInstance, options: WorkerOptions) -> Result<W
 }
 
 fn detect(instance: &ProviderInstance) -> InstallStatus {
+    #[cfg(windows)]
+    if chrome::registered() {
+        return InstallStatus {
+            app: Some(chrome::SOURCE_NAME.into()),
+            used: Some(InstallSource::App),
+            ..InstallStatus::none(instance)
+        };
+    }
     let configured = session_is_configured(&instance.id);
     InstallStatus {
         app: configured.then(|| crate::i18n::tr("muse-browser-session").into()),
@@ -451,6 +462,16 @@ fn parse_response(status: u16, body: &str) -> Result<RateLimits> {
 
 impl LimitProvider for MuseClient {
     fn read_limits(&mut self) -> Result<RateLimits> {
+        #[cfg(windows)]
+        if chrome::registered() {
+            return chrome::quota();
+        }
+        self.read_saved_session()
+    }
+}
+
+impl MuseClient {
+    fn read_saved_session(&mut self) -> Result<RateLimits> {
         let raw = Zeroizing::new(secrets::load(&secret_name(&self.instance_id))?.ok_or_else(|| anyhow::anyhow!("Connect Muse in Settings → Providers → Muse using your Chrome session credential."))?);
         let mut cookie = normalize_cookie(&raw)?;
         let original = cookie.clone();
@@ -488,7 +509,7 @@ mod tests {
                 "Set CODEX_MINIBAR_MUSE_TEST_INSTANCE to a configured Muse instance id."
             )
         })?;
-        let limits = MuseClient::new(&instance_id).read_limits()?;
+        let limits = MuseClient::new(&instance_id).read_saved_session()?;
         ensure!(
             limits.secondary.used_percent.is_some(),
             "Muse returned no weekly usage."

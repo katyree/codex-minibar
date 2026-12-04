@@ -128,15 +128,62 @@ enum Request {
     Status {
         token: String,
     },
+    #[cfg(windows)]
+    MuseChrome {
+        token: String,
+        message: crate::providers::muse::chrome::Message,
+    },
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 struct Endpoint {
     protocol: u32,
     host: String,
     port: u16,
     token: String,
     executable: String,
+}
+
+#[cfg(windows)]
+pub(crate) fn send_muse_chrome(
+    message: crate::providers::muse::chrome::Message,
+) -> anyhow::Result<()> {
+    use anyhow::{Context, ensure};
+
+    let endpoint: Endpoint = fs::File::open(crate::platform::paths::streamdeck_endpoint()?)
+        .ok()
+        .and_then(|file| serde_json::from_reader(file.take(MAX_REQUEST_BYTES)).ok())
+        .context("Start Codex Minibar and try again.")?;
+    ensure!(
+        endpoint.protocol == PROTOCOL_VERSION && endpoint.host == LOOPBACK_HOST,
+        "The Minibar connection is incompatible. Restart the latest version."
+    );
+    let address = std::net::SocketAddr::from(([127, 0, 0, 1], endpoint.port));
+    let mut stream = TcpStream::connect_timeout(&address, IO_TIMEOUT)
+        .context("Start Codex Minibar and try again.")?;
+    stream.set_read_timeout(Some(IO_TIMEOUT))?;
+    stream.set_write_timeout(Some(IO_TIMEOUT))?;
+    let request =
+        serde_json::json!({ "op": "muse_chrome", "token": endpoint.token, "message": message });
+    serde_json::to_writer(&mut stream, &request)?;
+    stream.write_all(b"\n")?;
+    let mut line = String::new();
+    BufReader::new(stream.take(MAX_REQUEST_BYTES)).read_line(&mut line)?;
+    #[derive(Deserialize)]
+    struct ResultReply {
+        ok: bool,
+        error: Option<String>,
+    }
+    let reply: ResultReply =
+        serde_json::from_str(&line).context("Restart the latest version of Codex Minibar.")?;
+    if reply.ok {
+        return Ok(());
+    }
+    let error = reply.error.as_deref().unwrap_or_default();
+    if error.starts_with("invalid request") {
+        anyhow::bail!("Restart the latest version of Codex Minibar.");
+    }
+    anyhow::bail!("{error}")
 }
 
 #[derive(Debug, Serialize)]
@@ -421,6 +468,8 @@ fn handle_request(
         | Request::Palette { token }
         | Request::OpenSettings { token }
         | Request::Status { token } => token,
+        #[cfg(windows)]
+        Request::MuseChrome { token, .. } => token,
     };
     if token != expected_token {
         return Response::Error {
@@ -440,6 +489,14 @@ fn handle_request(
             ok: true,
             protocol: PROTOCOL_VERSION,
             report: status_report(state),
+        },
+        #[cfg(windows)]
+        Request::MuseChrome { message, .. } => match accept_muse_chrome(state, message) {
+            Ok(()) => Response::Accepted { ok: true },
+            Err(error) => Response::Error {
+                ok: false,
+                error: error.to_string(),
+            },
         },
         Request::Palette { .. } => {
             let limits = state
@@ -490,6 +547,37 @@ fn handle_request(
             }
         }
     }
+}
+
+#[cfg(windows)]
+fn accept_muse_chrome(
+    state: &AppState,
+    message: crate::providers::muse::chrome::Message,
+) -> anyhow::Result<()> {
+    use crate::providers::{muse::chrome, registry::ProviderKind, worker::WorkerCommand};
+
+    anyhow::ensure!(
+        chrome::registered(),
+        "Run the Minibar Muse extension setup script."
+    );
+    let commands = state
+        .worker_commands()
+        .into_iter()
+        .find_map(|(id, commands)| (id.kind() == ProviderKind::Muse).then_some(commands));
+    if matches!(message, chrome::Message::Disconnect) {
+        chrome::accept(message)?;
+        if let Some(commands) = commands {
+            let _ = commands.send(WorkerCommand::Refresh);
+        }
+        return Ok(());
+    }
+    let commands = commands.ok_or_else(|| {
+        anyhow::anyhow!("Enable Muse under Settings → Providers in Codex Minibar.")
+    })?;
+    chrome::accept(message)?;
+    commands
+        .send(WorkerCommand::Refresh)
+        .map_err(|_| anyhow::anyhow!("Muse is restarting. Refresh the extension and try again."))
 }
 
 fn build_catalog(state: &AppState) -> Vec<ProviderInfo> {
