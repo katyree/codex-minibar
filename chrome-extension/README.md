@@ -8,6 +8,6 @@ This Windows companion extension uses your existing Muse sign-in in Chrome. It s
 4. In the Chrome profile signed in to Muse, open `chrome://extensions`, enable **Developer mode**, and use **Load unpacked** to select the extension folder.
 5. Sign in to [Muse](https://muse.ai/) in that Chrome profile. Click **Codex Minibar for Muse** in Chrome's extensions menu, then click **Connect to Minibar** and grant access to Muse.
 
-The extension updates every five minutes while Chrome is running and you're signed in to Muse. If you have no Muse tab open, it briefly opens an inactive tab for the refresh and closes it afterward. Use **Refresh now** for an immediate update. Connect in one Chrome profile to keep Minibar tracking that account.
+The extension updates every 15 minutes while Chrome is running and you're signed in to Muse. If you have no Muse tab open, it briefly opens an inactive tab for the refresh and closes it afterward. Use **Refresh now** for an immediate update. Connect in one Chrome profile to keep Minibar tracking that account.
 
 Use **Disconnect** in the extension to stop updates. To switch back to a saved manual credential, run `.\setup.ps1 -Remove` and refresh Muse in Minibar. To update the extension, replace its files with the new release's files and click **Reload** in `chrome://extensions`.

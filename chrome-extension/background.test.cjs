@@ -7,6 +7,8 @@ const vm = require("node:vm");
 test("the classic worker refreshes without an open Muse tab and sends only quota", async () => {
     const sent = [];
     const tabActions = [];
+    const alarmChanges = [];
+    let existingAlarm;
     let handleMessage;
     const popupUrl = "chrome-extension://test/popup.html";
     const context = vm.createContext({
@@ -26,7 +28,17 @@ test("the classic worker refreshes without an open Muse tab and sends only quota
                 }
             },
             permissions: { onRemoved: { addListener() {} } },
-            alarms: { get() {}, create() {}, onAlarm: { addListener() {} } },
+            alarms: {
+                get(name) {
+                    assert.equal(name, "refresh-muse-quota");
+                    return existingAlarm;
+                },
+                create(name, options) {
+                    alarmChanges.push({ name, periodInMinutes: options.periodInMinutes });
+                    existingAlarm = options;
+                },
+                onAlarm: { addListener() {} }
+            },
             storage: { local: { get: () => ({}), set() {} } },
             tabs: {
                 query: () => [],
@@ -61,6 +73,16 @@ test("the classic worker refreshes without an open Muse tab and sends only quota
         host: "com.katyree.codex_minibar_muse",
         message: { type: "quota", percentUsed: 0, resetsAt: 1792281600 }
     }]);
+    const alarm = { name: "refresh-muse-quota", periodInMinutes: 15 };
+    assert.deepEqual(alarmChanges, [alarm]);
+
+    existingAlarm = { periodInMinutes: 5 };
+    const refreshNow = () => new Promise(resolve => handleMessage({ type: "connect" }, { url: popupUrl }, resolve));
+    await refreshNow();
+    assert.deepEqual(alarmChanges, [alarm, alarm]);
+
+    await refreshNow();
+    assert.deepEqual(alarmChanges, [alarm, alarm]);
 });
 
 test("Muse usage discovery follows the current immutable chunk paths", async () => {
