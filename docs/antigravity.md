@@ -13,32 +13,21 @@ In Settings > Providers, add an Antigravity instance for each account. Set
 `<T3CODE_HOME>/userdata/providers/antigravity/<profile>` that contains
 `antigravity-acp`.
 
-With **Settings > Customize > Add T3 Code accounts automatically** on, Minibar
-does this for you (`src/providers/antigravity/t3_sync.rs`). Once a minute, and
-whenever settings change, it reads the `providerInstances` in T3 Code's
-`userdata/settings.json` and adds an instance for each Antigravity account
-that T3 Code runs, that is signed in and that no instance reads yet, named as
-in T3 Code. The profile folder is the SHA-256 of T3 Code's instance id.
+Enabled T3 Code accounts appear in a collapsible section at the top of
+Settings > Providers. Disabled accounts share the icon row at the bottom.
+It checks `<T3CODE_HOME>/userdata/settings.json` at startup, after settings
+changes and once a minute. The default home is `~/.t3`. The Antigravity
+profile directory is the SHA-256 of the T3 Code instance ID.
 
-Onboarding offers the same switch on its provider step when T3 Code has
-signed-in Antigravity accounts, and turns it on for the first setup.
-Dismissing onboarding turns it back off and removes the accounts it added,
-but keeps accounts imported while the window was open if following was
-already on.
-
-"Runs" follows T3 Code's own rule: an explicit `false` in `enabled` or
-`config.enabled` turns an account off, and otherwise Antigravity is off unless
-one of them is `true`. An account T3 Code does not list is off there, the
-default `antigravity` profile included. T3 Code's home is `T3CODE_HOME`
-(trimmed) or `~/.t3`. T3 Code resolves a relative `T3CODE_HOME` against its own
-working folder, so Minibar skips the import then rather than guess.
-
-Minibar never removes or renames instances, so an account dropped from T3 Code
-keeps its instance and history until you remove it. Removing an Antigravity
-profile in Minibar excludes that folder from automatic import. You can still
-add the profile manually. A Settings edit applies
-instance changes one by one, by id, so an account added in the background is
-kept even when another instance is renamed or moved at the same moment.
+Minibar matches profiles by driver and folder, then checks the Google login
+email for separately configured Antigravity profiles. Matching keeps the local
+provider ID, display name, history and enabled state. New profiles without a
+sign-in or disabled in T3 Code normally start disabled. During first-run
+onboarding, every discovered account starts on and has its own switch.
+Old import exclusions are ignored. Auto badge colors follow the T3 Code
+accent when available. Choosing a local badge color overrides that accent.
+You can switch off a linked account in Minibar without changing T3 Code.
+Removing the entry from T3 Code releases the local instance for deletion.
 
 You can also use the new instance's suggested folder and sign in with
 `agy` 1.5.x. Create an empty directory at that path and run the following in
@@ -169,6 +158,21 @@ Genuine 100%-remaining summary buckets are valid and display 0% used.
 
 Protocol reference:
 [CodexBar's Antigravity remote fetcher](https://github.com/steipete/CodexBar/blob/main/Sources/CodexBarCore/Providers/Antigravity/AntigravityRemoteUsageFetcher.swift).
+
+## Automatic and scheduled activation
+
+Antigravity separates Gemini and Claude + GPT into two independent 5-hour session pools (`gemini-5h` and `3p-5h`), each gated by its own weekly quota (`antigravity-gemini-weekly` and `antigravity-3p-weekly`).
+
+Both pools start **off** by default on every Antigravity instance because auto-activation spends user quota directly. In particular, auto-activating Claude + GPT 5h consumes roughly 10% of the weekly Claude + GPT allowance on its own over a week, so onboarding's global "Start 5-hour sessions automatically" toggle only ever enables Gemini 5h (`auto_activation`) and leaves `auto_activation_secondary` off. Both settings are exposed independently under Settings > Limit activation and Settings > Providers > Antigravity > Features.
+
+Each pool activates only when its 5-hour window is inactive — either never used (`1970-01-01T00:00:00Z`, mapped to `resets_at == None`) or previously used and reset into Antigravity's sliding `now + 5h` placeholder (confirmed across three consecutive probes before firing, then checked to verify the post-activation reset timestamp froze) — and its matching weekly allowance is not exhausted. `AntigravityActivator` (`src/providers/antigravity/activate.rs`) runs headless `agy -p "Reply with letter a"` with:
+
+- `--model` pinned to the target family (`gemini-4-hydrogen` or `claude-sonnet-5-5`),
+- `--effort low` (retrying without `--effort` if `agy` rejects effort flags, then falling back once from `Available models:` if the model itself is unrecognized),
+- `--output-format json`, `--disable-slash-commands`, `--print-timeout 110s`,
+- `--settings '{"modelProvider":"","useG1Credits":false,"notifications":false,"agentMode":"","toolPermission":"strict"}'` so BYOK keys, credit overages, notifications, agent mode, and tool execution stay disabled.
+
+Execution runs from an empty local-data workspace (`<local app data>/antigravity-activation`) with `BROWSER` overridden to Minibar's URL-discard argument, `renew::CLEARED_ENVIRONMENT` removed, and `SSH_CONNECTION` cleared on Windows default-profile runs so `agy` reads Windows Credential Manager. Isolated profile instances stage their `antigravity-oauth-token` into the profile's usage home under `cli_usage::home_lock`. Scheduled activations default to Gemini 5h and expose a per-rule Quota pool selector (`Gemini 5h`, `Claude + GPT 5h`, `Both`), while quiet periods pause all pools on the targeted instance.
 
 ## Local usage history
 

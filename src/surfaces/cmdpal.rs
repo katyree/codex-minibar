@@ -208,12 +208,14 @@ pub fn payload(limits: &ProviderLimits) -> Payload {
 /// `Minibar · Claude` / `Minibar · Codex, Cursor`.
 pub(crate) fn band_name(widget: &TaskbarWidget) -> String {
     let mut names: Vec<String> = Vec::new();
-    for provider in widget
-        .indicators
-        .iter()
-        .filter_map(crate::settings::TrayIndicator::provider)
-    {
-        let name = provider.qualified_name();
+    for indicator in &widget.indicators {
+        let name = if let Some((driver, group_name)) = indicator.group() {
+            model::group_title(driver, group_name)
+        } else if let Some(provider) = indicator.provider() {
+            provider.qualified_name()
+        } else {
+            continue;
+        };
         if !names.contains(&name) {
             names.push(name);
         }
@@ -640,11 +642,14 @@ mod tests {
             reset: reset.map(str::to_owned),
             accounts: None,
             notes: Vec::new(),
+            segments: Vec::new(),
+            group: None,
         }
     }
 
     fn view(rows: Vec<Row>, labels: bool, values: bool) -> WidgetView {
         WidgetView {
+            named_group: false,
             id: "dock".into(),
             style: TaskbarWidgetStyle::Glance,
             icon: None,
@@ -652,7 +657,11 @@ mod tests {
             rows,
             show_labels: labels,
             show_values: values,
+            show_account_count: true,
             show_pace: false,
+            show_pace_percentage: false,
+            color_pace: true,
+            pace_reserve_positive: false,
             card: Vec::new(),
         }
     }

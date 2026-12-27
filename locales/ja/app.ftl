@@ -623,7 +623,7 @@ start-a-5-hour-session-at-a-set-time = 設定した時間に 5 時間のセッ�
 time = 時刻
 
 # src/ui/settings_window/activation.rs
-turn-on-codex-or-claude-in-providers-first-with-a-config-folder-l = まず、構成フォルダーにログインして、プロバイダーで Codex または Claude をオンにします。
+turn-on-codex-or-claude-in-providers-first-with-a-config-folder-l = 先に「プロバイダー」で Codex、Claude、または Antigravity をオンにしてください。
 
 # src/ui/settings_window/activation.rs
 no-quiet-periods-yet = 休止時間はまだありません。
@@ -1242,7 +1242,7 @@ setup-could-not-be-saved = 設定を保存できませんでした
 detected = 検出されました
 
 # src/ui/settings_window/onboarding.rs
-starts-a-new-codex-or-claude-session-as-soon-as-a-window-is-avail = 最初のリクエストを待たず、利用枠が空き次第、新しい Codex または Claude セッションを開始します。
+starts-a-new-codex-or-claude-session-as-soon-as-a-window-is-avail = 最初のリクエストを待たず、利用枠が空き次第、新しい Codex、Claude、または Antigravity (Gemini) セッションを開始します。
 
 # src/ui/settings_window/onboarding.rs
 collect-usage-data = 使用状況データを収集する
@@ -2789,8 +2789,17 @@ taskbar-show-labels = ラベルを表示
 taskbar-show-labels-description = 値の横に 5時間、7日 などの短い名前を表示します。
 taskbar-show-values = パーセントを表示
 taskbar-show-values-description = ウィジェット上のクォータのパーセント。
+taskbar-show-account-count = 利用可能なアカウント数を表示
+taskbar-show-account-count-description = グループ内でまだクォータが残っているアカウント数（例：2/3）。
 taskbar-show-pace = ペースを表示
 taskbar-show-pace-description = 均等に消費した場合の現在の使用量の位置に印を付けます。
+taskbar-show-pace-percentage = ペースをパーセントで表示
+taskbar-show-pace-percentage-description = クォータを均等に使った場合の想定使用量と、実際の使用量との差を表示します。
+taskbar-color-pace = ペース表示を色分け
+taskbar-color-pace-description = 赤は超過ペース、緑は余裕があることを示します。
+taskbar-pace-sign = ペースの符号
+taskbar-pace-sign-deficit = 超過ペースなら +
+taskbar-pace-sign-reserve = 余裕があれば +
 taskbar-all-accounts = すべてのアカウントをまとめる
 taskbar-all-accounts-description = このプロバイダーの有効なすべてのアカウントの合計を表示します。平均残量と、まだクォータが残っているアカウント数です。ポップアップには各アカウントが表示されます。
 taskbar-all-accounts-title = { $provider } · すべてのアカウント
@@ -3121,9 +3130,112 @@ freebuff-daily-hours = 1 日の利用時間
 freebuff-wallet = ウォレット
 freebuff-cli-folder = Freebuff CLI フォルダー
 freebuff-cli-folder-description = Freebuff の実行ファイルがあるフォルダーです。空欄にすると自動で検索します。
-freebuff-sign-in-found = ??????? Freebuff ???????????????
-freebuff-sign-in-required = Freebuff ???????????????
-freebuff-runtime-description = Freebuff ?????? 1 ??????????????????????
-freebuff-sign-in-rejected = Freebuff ????????????????Freebuff ??????????????
+freebuff-sign-in-found = このデバイスで Freebuff のサインインが見つかりました。
+freebuff-sign-in-required = Freebuff を開いてサインインしてください。
+freebuff-runtime-description = Freebuff アカウントから 1 日の時間とウォレット残高を読み取ります。
+freebuff-sign-in-rejected = Freebuff がサインインを拒否しました。Freebuff でもう一度サインインしてください。
 freebuff-keychain-unavailable = システムの資格情報ストアから Freebuff のトークンを読み取れませんでした。
 freebuff-quota-unavailable = Freebuff はこのアカウントの利用枠を報告しませんでした。
+
+muse-cli-folder = Muse Code CLI フォルダー
+muse-cli-folder-description = muse ランチャーを含むフォルダー。空欄にすると自動で検索します。
+muse-sign-in-found = このデバイスで Muse Code のサインインが見つかりました。
+muse-sign-in-required = `muse login` を実行して Muse Code にサインインしてください。
+muse-runtime-description = Muse Code CLI のサインインから、Muse Code のプラン、5 時間と週間の使用量、トークン履歴を読み取ります。
+muse-sign-in-rejected = Muse Code がサインインを拒否しました。もう一度 `muse login` を実行してください。
+muse-device-login-required = Muse Code にはデバイスでのサインインが必要です。もう一度 `muse login` を実行してください。
+muse-keychain-unavailable = システムの資格情報ストアから Muse Code のトークンを読み取れませんでした。
+muse-payment-required = Muse Code には支払い方法が必要です。dev.meta.ai で請求の設定を完了してください。
+muse-no-subscription = このサインインには有効な Muse Code サブスクリプションがありません。
+
+add-activation-provider-in-providers-first = 先に「プロバイダー」で Codex、Claude、または Antigravity を追加してください。
+quota-pool = クォータプール
+both = 両方
+provider-pool-label = { $provider } · { $pool }
+automatic-activation-pool = 自動アクティベーション · { $pool }
+
+quota-history = 使用枠の履歴
+quota-history-reset = リセットを検出
+quota-history-before = リセット前 { $value }
+quota-history-since = { $when } から変化なし
+quota-history-gap = 測定データなし
+quota-zoom-in = 拡大
+quota-zoom-out = 縮小
+quota-zoom-help = ホイールで拡大・縮小、ドラッグで移動、ダブルクリックでズーム切り替え。
+quota-history-summary = 平均使用率 { $average }% · { $total } 期間中 { $hits } 回上限に到達
+quota-history-summary-left = 平均残量 { $average }% · { $total } 期間中 { $hits } 回上限に到達
+
+taskbar-hover = ウィジェット
+taskbar-hover-description = ホーム、プロバイダーのタブ、タスクバーのウィジェットにカーソルを合わせたときに表示するカードを選択します。
+
+account-group = アカウントグループ
+group-overview = 概要
+account-group-hint = このプロバイダーで選択したアカウントの上限を合算します。
+create-account-group = グループを作成
+account-group-required = グループ名を入力し、利用可能なアカウントを 1 つ以上選択してください。
+account-group-exists = このプロバイダーには同じ名前のグループが既にあります。
+disband-account-group = グループを解散
+disband-account-group-confirm = グループ「{$name}」を削除します。{$count} 件のアカウントは設定と使用履歴を保持したまま個別に利用できます。このグループに紐づくウィジェットは無効になります。
+account-group-disbanded = グループ「{$name}」を解散しました
+account-group-shared = 共有（デフォルト）
+account-group-standalone = 個別
+show-group-on-home = ホームにグループ概要を表示
+show-group-on-home-hint = このグループ内のすべてのアカウントの合計上限をホームタブに表示します。
+combine-group-in-usage = 使用状況でグループをまとめる
+combine-group-in-usage-hint = ホームの使用状況ウィジェットと使用状況タブで、このグループのアカウントを1つの項目に合算します。
+show-account-individually-on-home = このアカウントをホームに個別表示
+show-account-individually-on-home-hint = グループ概要と並べて、または代わりにこのアカウントの個別カードをホームに追加します。
+
+home-widgets = ホームウィジェット
+home-widgets-hint = ウィジェットをホームへドラッグして追加、またはここへ戻して削除します。
+home-widgets-hint-wayland = ウィジェットをクリックしてホームに追加、またはホーム上の × で削除します。
+home-widget-added = 追加済み
+home-widget-remove = ホームから削除
+home-widget-drop-to-add = ここにドロップしてホームに追加
+home-widget-drop-to-remove = ここにドロップしてホームから削除
+home-widget-sample = サンプル
+home-empty-title = ホームは空です
+home-empty-hint = ホームを編集して、有効なプロバイダーのウィジェットを追加します。
+
+# src/providers/registry.rs (beta providers)
+beta = ベータ
+beta-provider-tooltip = Minibar に新しく追加され、まだ多くのアカウントで検証されていません。おかしな点があれば GitHub で報告してください。
+premium-requests = プレミアム リクエスト
+chat = チャット
+mcp-tools = MCP
+edit-predictions = 編集予測
+github-token = GitHub トークン
+minibar-forgets-the-saved-token-of-name-copilot = Minibar は { $v0 } の保存済みトークンを削除します。エディターの Copilot サインインがあれば引き続き動作します。
+minibar-forgets-the-saved-key-of-name = Minibar は { $v0 } の保存済みキーを削除します。
+api-key-from-the-environment = 環境変数の API キー
+copilot-editor-sign-in = エディターの Copilot サインイン
+zed-sign-in = Zed エディターのサインイン
+copilot-provider-description = エディターの Copilot サインインまたは GitHub トークンから、Copilot のプレミアム リクエストとチャットの利用枠を読み取ります。
+zai-provider-description = API キーで Z.ai GLM Coding Plan の 5 時間・週間・MCP の利用枠を読み取ります。
+kimi-provider-description = Kimi Code の API キーで、Kimi Code の 5 時間・週間・月間の利用枠を読み取ります。
+deepseek-provider-description = API キーで DeepSeek API の残高を読み取ります。
+zed-provider-description = Zed エディターのサインインから、Zed の編集予測とプランを読み取ります。
+needs-a-copilot-sign-in-or-a-github-token = Copilot のサインインまたは GitHub トークンが必要です
+needs-a-github-token = GitHub トークンが必要です
+sign-in-to-zed-first = 先に Zed にサインインしてください
+using-the-zed-editor-sign-in = Zed エディターのサインインを使用中
+using-the-copilot-sign-in-from-your-editor = エディターの Copilot サインインを使用中
+using-an-api-key-from-the-environment = 環境変数の API キーを使用中
+optional-only-needed-without-a-copilot-sign-in-in-your-editor = 任意。エディターで Copilot にサインインしていない場合のみ必要です。
+add-the-api-key-of-the-account-to-track-or-set-env = 追跡するアカウントの API キーを追加するか、Minibar を起動する前に { $env } を設定してください。
+found-a-copilot-sign-in-on-this-pc = この PC で Copilot のサインインが見つかりました。
+not-found-sign-in-to-copilot-in-your-editor-or-add-a-token-later = 見つかりません。エディターで Copilot にサインインするか、後で GitHub トークンを追加してください。
+found-an-api-key = API キーが見つかりました。
+add-its-api-key-in-providers-after-setup = セットアップ後に「プロバイダー」で API キーを追加してください。
+found-a-zed-sign-in-on-this-pc = この PC で Zed のサインインが見つかりました。
+not-found-sign-in-to-zed-before-enabling-it = 見つかりません。有効にする前に Zed にサインインしてください。
+daily-requests = 1日のリクエスト
+tokens-per-minute = トークン / 分
+groq-provider-description = APIキーを使ってGroqCloudからモデル別の1日リクエスト数と1分あたりのトークン制限ヘッダーを読み取ります（更新ごとに1リクエスト消費します）。
+groq-model = モデル
+groq-model-description = レート制限ヘッダーを取得するモデル。空欄の場合は llama-3.1-8b-instant。
+github-cli-sign-in = GitHub CLI サインイン
+using-github-cli-sign-in = GitHub CLI のサインインを使用中
+kimi-code-cli-sign-in = Kimi Code CLI サインイン
+using-kimi-code-cli-sign-in = Kimi Code CLI のサインインを使用中
+optional-only-needed-without-kimi-cli-or-env = 任意。Kimi Code CLI サインインや KIMI_CODE_API_KEY がない場合のみ必要です。

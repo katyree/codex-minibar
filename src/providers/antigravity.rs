@@ -1,12 +1,11 @@
 //! Antigravity subscription quota using official agy and ACP sign-ins.
 
+mod activate;
 mod cli_usage;
 mod identity;
 mod profile;
 mod renew;
 mod usage;
-
-pub mod t3_sync;
 
 use std::{
     env,
@@ -162,8 +161,15 @@ impl AntigravityClient {
     }
 }
 
-/// The default sign-in's account, best effort: the quota comes from
-/// `agy usage`, so an unreadable credential only hides the account name.
+/// Best-effort local identity for matching a separate login with T3 Code.
+pub(super) fn profile_email(folder: Option<&Path>) -> Option<String> {
+    let Some(folder) = folder else {
+        return default_session_email();
+    };
+    let blob = std::fs::read(folder.join("antigravity-acp/antigravity-oauth-token")).ok()?;
+    parse_credential_blob(&blob).ok()?.email
+}
+
 fn default_session_email() -> Option<String> {
     credential_blob()
         .and_then(|blob| parse_credential_blob(&blob))
@@ -193,12 +199,13 @@ fn start_worker(instance: &ProviderInstance, options: WorkerOptions) -> Result<W
         crate::platform::logger::info(format!("Antigravity executable: {}", executable.display()));
     }
     let folder = profile_folder(instance)?;
-    let mut client = AntigravityClient::new(path);
+    let mut client = AntigravityClient::new(path.clone());
     client.profile = folder.clone().map(profile::Profile::new);
+    let activator = activate::AntigravityActivator::new(path, folder.clone());
     Ok(crate::providers::worker::start_worker(
         client,
         usage::Reader::new(instance.provider_id(), folder),
-        None,
+        Some(Box::new(activator)),
         options,
     ))
 }
@@ -350,7 +357,7 @@ fn cli_candidates(explicit: Option<&Path>) -> Vec<PathBuf> {
 /// `T3CODE_HOME` trimmed, or `~/.t3` when it is unset or blank. T3 Code
 /// resolves a relative `T3CODE_HOME` against its own working folder, which
 /// Minibar cannot know, so that gives `None` rather than another install.
-fn t3_code_home() -> Option<PathBuf> {
+pub(super) fn t3_code_home() -> Option<PathBuf> {
     t3_code_home_from(env::var_os("T3CODE_HOME"), || {
         directories::BaseDirs::new().map(|dirs| dirs.home_dir().to_path_buf())
     })
@@ -451,8 +458,10 @@ fn parse_credential_blob(blob: &[u8]) -> Result<AntigravitySession> {
 fn decode_credential_text(blob: &[u8]) -> Result<String> {
     let mut text = if blob.starts_with(&[0xff, 0xfe]) || (blob.len() >= 2 && blob[1] == 0) {
         let utf16 = blob
-            .chunks_exact(2)
-            .map(|bytes| u16::from_le_bytes([bytes[0], bytes[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&bytes| u16::from_le_bytes(bytes))
             .collect::<Vec<_>>();
         String::from_utf16_lossy(&utf16)
             .trim_start_matches('\u{feff}')
@@ -643,6 +652,14 @@ fn read_remote_limits_for_project(
 }
 
 fn limits_from_summary(summary: &Value, plan_type: Option<String>) -> Result<RateLimits> {
+    limits_from_summary_at(summary, plan_type, Utc::now())
+}
+
+fn limits_from_summary_at(
+    summary: &Value,
+    plan_type: Option<String>,
+    sampled_at: DateTime<Utc>,
+) -> Result<RateLimits> {
     let observations = observations_from_summary(summary);
     // Each family has a 5h session and a weekly allowance. The sessions keep
     // the existing primary and secondary metrics (and saved tray selections);
@@ -673,10 +690,16 @@ fn limits_from_summary(summary: &Value, plan_type: Option<String>) -> Result<Rat
     if gemini.is_none() && third_party.is_none() && additional_limits.is_empty() {
         bail!("Antigravity returned no recognized subscription quota pools")
     }
+    let primary = gemini.map(limit_window).unwrap_or_default();
+    let secondary = third_party.map(limit_window).unwrap_or_default();
+    let primary_window_is_unactivated = primary.looks_like_unactivated_five_hour(sampled_at);
+    let secondary_window_is_unactivated = secondary.looks_like_unactivated_five_hour(sampled_at);
     Ok(RateLimits {
-        primary: gemini.map(limit_window).unwrap_or_default(),
-        secondary: third_party.map(limit_window).unwrap_or_default(),
-        sampled_at: Utc::now(),
+        primary,
+        secondary,
+        sampled_at,
+        primary_window_is_unactivated,
+        secondary_window_is_unactivated,
         plan_type,
         limit_name: Some("Gemini".into()),
         secondary_limit_name: Some("Claude + GPT".into()),
@@ -1447,5 +1470,51 @@ mod tests {
         );
         // Relative to T3 Code's own working folder: unknown here.
         assert_eq!(t3_code_home_from(Some("t3-home".into()), user), None);
+    }
+
+    #[test]
+    fn marks_sliding_five_hour_placeholders_as_unactivated_for_both_pools() {
+        let sampled_at = parse_timestamp("2026-12-07T14:30:00Z").unwrap();
+        let sliding =
+            (sampled_at + chrono::Duration::hours(5) + chrono::Duration::minutes(1)).to_rfc3339();
+        let active_early = (sampled_at + chrono::Duration::hours(4)).to_rfc3339();
+
+        let both_sliding = json!({"groups":[
+            {"displayName":"Gemini Models","buckets":[
+                {"bucketId":"gemini-5h","window":"5h","remainingFraction":1.0,"resetTime":sliding}
+            ]},
+            {"displayName":"Claude and GPT models","buckets":[
+                {"bucketId":"3p-5h","window":"5h","remainingFraction":1.0,"resetTime":sliding}
+            ]}
+        ]});
+        let limits = limits_from_summary_at(&both_sliding, None, sampled_at).unwrap();
+        assert!(limits.primary_window_is_unactivated);
+        assert!(limits.secondary_window_is_unactivated);
+
+        let epoch_unused = json!({"groups":[
+            {"displayName":"Gemini Models","buckets":[
+                {"bucketId":"gemini-5h","window":"5h","remainingFraction":1.0,"resetTime":"1970-01-01T00:00:00Z"}
+            ]},
+            {"displayName":"Claude and GPT models","buckets":[
+                {"bucketId":"3p-5h","window":"5h","remainingFraction":1.0,"resetTime":"1970-01-01T00:00:00Z"}
+            ]}
+        ]});
+        let limits = limits_from_summary_at(&epoch_unused, None, sampled_at).unwrap();
+        assert_eq!(limits.primary.resets_at, None);
+        assert_eq!(limits.secondary.resets_at, None);
+        assert!(!limits.primary_window_is_unactivated);
+        assert!(!limits.secondary_window_is_unactivated);
+
+        let consumed_or_active = json!({"groups":[
+            {"displayName":"Gemini Models","buckets":[
+                {"bucketId":"gemini-5h","window":"5h","remainingFraction":0.95,"resetTime":sliding}
+            ]},
+            {"displayName":"Claude and GPT models","buckets":[
+                {"bucketId":"3p-5h","window":"5h","remainingFraction":1.0,"resetTime":active_early}
+            ]}
+        ]});
+        let limits = limits_from_summary_at(&consumed_or_active, None, sampled_at).unwrap();
+        assert!(!limits.primary_window_is_unactivated);
+        assert!(!limits.secondary_window_is_unactivated);
     }
 }

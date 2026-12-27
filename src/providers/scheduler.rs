@@ -5,7 +5,7 @@ use chrono::{DateTime, Datelike, Duration, Local, TimeZone, Timelike, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::quota::limits::LimitWindow;
-use crate::settings::{AutoActivationPause, ScheduledActivation};
+use crate::settings::{ActivationPool, AutoActivationPause, ScheduledActivation};
 
 /// Auto activation must leave the upcoming planned window untouched.
 pub const AUTO_ACTIVATION_SCHEDULE_GUARD: Duration = Duration::hours(6);
@@ -63,6 +63,10 @@ pub struct ActivationState {
     /// failed exec must be allowed to try immediately with a new command.
     #[serde(skip)]
     attempted_this_process: bool,
+    /// Independent state for a provider's secondary 5-hour pool (Antigravity
+    /// Claude + GPT). Kept optional so single-pool TOML files stay unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secondary: Option<Box<ActivationState>>,
 }
 
 /// Returns the next local-time occurrence on one selected weekday after `now`.
@@ -104,16 +108,29 @@ pub fn next_scheduled_activation(rule: &ScheduledActivation, now: DateTime<Utc>)
         .unwrap_or_else(|| next_scheduled_activation_on(rule, rule.weekday, now))
 }
 
-/// Finds a rule due since the last poll. A six-hour grace period fires a
-/// planned activation after wake/resume without replaying stale calendar work.
+/// Finds a rule due since the last poll for the primary pool.
 pub fn due_scheduled_activation<'a>(
     rules: &'a [ScheduledActivation],
     state: &ActivationState,
     now: DateTime<Utc>,
 ) -> Option<(&'a ScheduledActivation, DateTime<Utc>)> {
+    due_scheduled_activation_for(rules, state, ActivationPool::Primary, now)
+}
+
+/// Finds a rule due since the last poll for `pool`. A six-hour grace period
+/// fires a planned activation after wake/resume without replaying stale calendar work.
+pub fn due_scheduled_activation_for<'a>(
+    rules: &'a [ScheduledActivation],
+    state: &ActivationState,
+    pool: ActivationPool,
+    now: DateTime<Utc>,
+) -> Option<(&'a ScheduledActivation, DateTime<Utc>)> {
+    let fired = state
+        .for_pool(pool)
+        .map(|pool_state| &pool_state.fired_scheduled_occurrences);
     rules
         .iter()
-        .filter(|rule| rule.enabled)
+        .filter(|rule| rule.enabled && rule.target.includes(pool))
         .flat_map(|rule| {
             rule.weekdays
                 .iter()
@@ -123,7 +140,7 @@ pub fn due_scheduled_activation<'a>(
         .filter_map(|(rule, weekday)| {
             let occurrence = next_scheduled_activation_on(rule, weekday, now) - Duration::days(7);
             (now - occurrence <= AUTO_ACTIVATION_SCHEDULE_GUARD
-                && state.fired_scheduled_occurrences.get(&rule.id) != Some(&occurrence))
+                && fired.and_then(|map| map.get(&rule.id)) != Some(&occurrence))
             .then_some((rule, occurrence))
         })
         .min_by_key(|(_, occurrence)| *occurrence)
@@ -134,9 +151,18 @@ pub fn scheduled_activation_within(
     now: DateTime<Utc>,
     within: Duration,
 ) -> bool {
+    scheduled_activation_within_for(rules, ActivationPool::Primary, now, within)
+}
+
+pub fn scheduled_activation_within_for(
+    rules: &[ScheduledActivation],
+    pool: ActivationPool,
+    now: DateTime<Utc>,
+    within: Duration,
+) -> bool {
     rules
         .iter()
-        .filter(|rule| rule.enabled)
+        .filter(|rule| rule.enabled && rule.target.includes(pool))
         .any(|rule| next_scheduled_activation(rule, now) - now <= within)
 }
 
@@ -166,6 +192,64 @@ pub fn auto_activation_paused(rules: &[AutoActivationPause], now: DateTime<Utc>)
 }
 
 impl ActivationState {
+    pub fn for_pool(&self, pool: ActivationPool) -> Option<&Self> {
+        match pool {
+            ActivationPool::Primary => Some(self),
+            ActivationPool::Secondary => self.secondary.as_deref(),
+        }
+    }
+
+    pub fn for_pool_mut(&mut self, pool: ActivationPool) -> &mut Self {
+        match pool {
+            ActivationPool::Primary => self,
+            ActivationPool::Secondary => self.secondary.get_or_insert_with(Default::default),
+        }
+    }
+
+    /// Antigravity reports a never-used 5-hour pool with no reset deadline
+    /// (`resets_at == None`), and reports a previously-used, reset-and-idle
+    /// 5-hour pool with a synthetic sliding `now + 5h` reset timestamp until
+    /// a real request freezes the deadline. Never double-activate a window
+    /// that is already running.
+    pub fn decide_when_inactive(
+        &self,
+        window: &LimitWindow,
+        is_unactivated_candidate: bool,
+        sampled_at: DateTime<Utc>,
+    ) -> Decision {
+        if window.is_empty() {
+            return Decision::Skip;
+        }
+        if is_unactivated_candidate {
+            let Some(resets_at) = window.resets_at else {
+                return Decision::Skip;
+            };
+            if self
+                .stable_unactivated_candidate_reset
+                .is_some_and(|stable| reset_is_stable(stable, resets_at))
+            {
+                return Decision::Skip;
+            }
+            let observations = &self.unactivated_reset_observations;
+            if observations.len() == 2 {
+                let current = UnactivatedResetObservation {
+                    sampled_at,
+                    resets_at,
+                };
+                if unactivated_reset_series_is_moving(&observations[0], &observations[1], &current)
+                {
+                    return Decision::ActivateNow;
+                }
+            }
+            return Decision::Skip;
+        }
+        if window.resets_at.is_none() && !self.attempted_without_active_window {
+            Decision::ActivateNow
+        } else {
+            Decision::Skip
+        }
+    }
+
     pub fn record_scheduled_activation(&mut self, rule_id: &str, occurrence: DateTime<Utc>) {
         self.fired_scheduled_occurrences
             .insert(rule_id.into(), occurrence);
@@ -202,7 +286,10 @@ impl ActivationState {
             let Some(resets_at) = primary.resets_at else {
                 return Decision::Skip;
             };
-            if self.stable_unactivated_candidate_reset == Some(resets_at) {
+            if self
+                .stable_unactivated_candidate_reset
+                .is_some_and(|stable| reset_is_stable(stable, resets_at))
+            {
                 return Decision::Skip;
             }
             // A freshly reset real session also looks like `sampled_at + 5h`
@@ -270,7 +357,10 @@ impl ActivationState {
         if let Some(resets_at) = primary.resets_at {
             self.last_seen_resets_at = Some(normalize_reset(resets_at));
             if is_unactivated_candidate {
-                if self.stable_unactivated_candidate_reset == Some(resets_at) {
+                if self
+                    .stable_unactivated_candidate_reset
+                    .is_some_and(|stable| reset_is_stable(stable, resets_at))
+                {
                     self.unactivated_reset_observations.clear();
                     self.attempted_without_active_window = false;
                     return;
@@ -279,7 +369,7 @@ impl ActivationState {
                 if self
                     .unactivated_reset_observations
                     .last()
-                    .is_some_and(|previous| previous.resets_at == resets_at)
+                    .is_some_and(|previous| reset_is_stable(previous.resets_at, resets_at))
                 {
                     self.stable_unactivated_candidate_reset = Some(resets_at);
                     self.unactivated_reset_observations.clear();
@@ -307,6 +397,28 @@ impl ActivationState {
                 self.attempted_without_active_window = false;
             }
         }
+    }
+
+    /// Records the snapshot obtained after an activation succeeded and keeps a
+    /// confirmed `now + 5h` reset marked stable so the next poll neither probes
+    /// again nor re-triggers activation.
+    pub fn observe_confirmed_activation(
+        &mut self,
+        window: &LimitWindow,
+        is_unactivated_candidate: bool,
+        sampled_at: DateTime<Utc>,
+    ) {
+        self.observe(window, false, sampled_at);
+        if is_unactivated_candidate && let Some(resets_at) = window.resets_at {
+            self.stable_unactivated_candidate_reset = Some(resets_at);
+        }
+    }
+
+    /// Clears process-local and persisted retry guards when automatic
+    /// activation is turned on in settings.
+    pub fn clear_manual_retry_block(&mut self) {
+        self.attempted_without_active_window = false;
+        self.attempted_this_process = false;
     }
 
     /// The worker uses a short follow-up poll while a Codex reset series still
@@ -362,6 +474,10 @@ fn is_new_window(previous: DateTime<Utc>, current: DateTime<Utc>) -> bool {
     current - previous >= NEW_WINDOW_MINIMUM_ADVANCE
 }
 
+fn reset_is_stable(previous: DateTime<Utc>, current: DateTime<Utc>) -> bool {
+    (current - previous).abs() <= FROZEN_RESET_TOLERANCE
+}
+
 fn unactivated_reset_moved(
     previous: &UnactivatedResetObservation,
     current: &UnactivatedResetObservation,
@@ -370,7 +486,7 @@ fn unactivated_reset_moved(
     let reset_shift = current.resets_at - previous.resets_at;
     sample_gap > Duration::zero()
         && sample_gap <= UNACTIVATED_PROBE_MAX_GAP
-        && reset_shift > Duration::zero()
+        && reset_shift > FROZEN_RESET_TOLERANCE
         && reset_shift <= UNACTIVATED_PROBE_MAX_GAP
 }
 
@@ -723,6 +839,7 @@ mod tests {
             weekdays: vec![when.weekday().num_days_from_monday() as u8],
             time_minutes: (when.hour() * 60 + when.minute()) as u16,
             enabled: true,
+            target: crate::settings::ActivationTarget::Primary,
         }
     }
 
@@ -762,6 +879,7 @@ mod tests {
             weekdays: vec![today, tomorrow],
             time_minutes: (local_now.hour() * 60 + local_now.minute()) as u16,
             enabled: true,
+            target: crate::settings::ActivationTarget::Primary,
         };
 
         let (_, occurrence) = due_scheduled_activation(&[rule], &ActivationState::default(), now)
@@ -826,6 +944,210 @@ mod tests {
         assert!(auto_activation_paused(
             &[pause],
             morning.with_timezone(&Utc)
+        ));
+    }
+
+    #[test]
+    fn decide_when_inactive_only_activates_missing_reset_until_active_window_resets() {
+        let inactive = LimitWindow {
+            used_percent: Some(0),
+            resets_at: None,
+            duration_minutes: Some(300),
+        };
+        let active = LimitWindow {
+            used_percent: Some(0),
+            resets_at: Some(at(17, 0)),
+            duration_minutes: Some(300),
+        };
+
+        let mut state = ActivationState::default();
+        assert_eq!(
+            state.decide_when_inactive(&inactive, false, at(12, 0)),
+            Decision::ActivateNow
+        );
+        assert_eq!(
+            state.decide_when_inactive(&active, false, at(12, 0)),
+            Decision::Skip
+        );
+
+        state.record_attempt(at(12, 0));
+        assert_eq!(
+            state.decide_when_inactive(&inactive, false, at(12, 1)),
+            Decision::Skip
+        );
+
+        state.observe(&active, false, at(12, 5));
+        assert_eq!(
+            state.decide_when_inactive(&active, false, at(12, 5)),
+            Decision::Skip
+        );
+        assert_eq!(
+            state.decide_when_inactive(&inactive, false, at(17, 5)),
+            Decision::ActivateNow
+        );
+    }
+
+    #[test]
+    fn decide_when_inactive_activates_after_three_sliding_samples_and_keeps_confirmed_stable() {
+        let s1 = at(12, 0);
+        let s2 = s1 + Duration::seconds(30);
+        let s3 = s2 + Duration::seconds(30);
+        let sliding = |t: DateTime<Utc>| window_at(t + Duration::hours(5) + Duration::minutes(1));
+
+        let mut state = ActivationState::default();
+        assert_eq!(
+            state.decide_when_inactive(&sliding(s1), true, s1),
+            Decision::Skip
+        );
+        state.observe(&sliding(s1), true, s1);
+        assert!(state.awaits_unactivated_confirmation());
+
+        assert_eq!(
+            state.decide_when_inactive(&sliding(s2), true, s2),
+            Decision::Skip
+        );
+        state.observe(&sliding(s2), true, s2);
+        assert!(state.awaits_unactivated_confirmation());
+
+        assert_eq!(
+            state.decide_when_inactive(&sliding(s3), true, s3),
+            Decision::ActivateNow
+        );
+
+        let frozen = sliding(s3);
+        state.observe_confirmed_activation(&frozen, true, s3 + Duration::seconds(10));
+        assert!(!state.awaits_unactivated_confirmation());
+        assert_eq!(
+            state.decide_when_inactive(&frozen, true, s3 + Duration::seconds(40)),
+            Decision::Skip
+        );
+    }
+
+    #[test]
+    fn decide_when_inactive_skips_frozen_zero_percent_candidate_despite_older_baseline() {
+        let mut state = ActivationState::default();
+        state.observe(&window_at(at(11, 0)), false, at(6, 0));
+
+        let s1 = at(12, 0);
+        let frozen_reset = s1 + Duration::hours(5) + Duration::minutes(1);
+        assert_eq!(
+            state.decide_when_inactive(&window_at(frozen_reset), true, s1),
+            Decision::Skip
+        );
+        state.observe(&window_at(frozen_reset), true, s1);
+        assert!(state.awaits_unactivated_confirmation());
+
+        let s2 = s1 + Duration::seconds(30);
+        // Second-level server rounding keeps the window frozen.
+        let rounded = window_at(frozen_reset + Duration::seconds(1));
+        assert_eq!(
+            state.decide_when_inactive(&rounded, true, s2),
+            Decision::Skip
+        );
+        state.observe(&rounded, true, s2);
+        assert!(!state.awaits_unactivated_confirmation());
+    }
+
+    #[test]
+    fn activation_state_toml_roundtrip_handles_optional_secondary_pool() {
+        let mut single = ActivationState::default();
+        single.observe(&window_at(at(17, 0)), false, at(12, 0));
+        let single_toml = toml::to_string_pretty(&single).unwrap();
+        assert!(!single_toml.contains("secondary"));
+        let decoded_single: ActivationState = toml::from_str(&single_toml).unwrap();
+        assert_eq!(decoded_single, single);
+
+        let mut dual = single.clone();
+        dual.for_pool_mut(ActivationPool::Secondary).observe(
+            &window_at(at(18, 0)),
+            false,
+            at(13, 0),
+        );
+        let dual_toml = toml::to_string_pretty(&dual).unwrap();
+        assert!(dual_toml.contains("secondary"));
+        let decoded_dual: ActivationState = toml::from_str(&dual_toml).unwrap();
+        assert_eq!(decoded_dual, dual);
+    }
+
+    #[test]
+    fn scheduled_helpers_respect_activation_targets() {
+        use crate::settings::ActivationTarget;
+
+        let now = Utc::now();
+        let past_local = (now - Duration::minutes(1)).with_timezone(&Local);
+        let past_day = past_local.weekday().num_days_from_monday() as u8;
+        let past_minutes = (past_local.hour() * 60 + past_local.minute()) as u16;
+        let future_local = (now + Duration::hours(2)).with_timezone(&Local);
+        let future_day = future_local.weekday().num_days_from_monday() as u8;
+        let future_minutes = (future_local.hour() * 60 + future_local.minute()) as u16;
+
+        let due_secondary = ScheduledActivation {
+            id: "sec".into(),
+            provider_id: "antigravity".into(),
+            weekday: past_day,
+            weekdays: vec![past_day],
+            time_minutes: past_minutes,
+            enabled: true,
+            target: ActivationTarget::Secondary,
+        };
+        let state = ActivationState::default();
+        assert!(
+            due_scheduled_activation_for(
+                std::slice::from_ref(&due_secondary),
+                &state,
+                ActivationPool::Primary,
+                now
+            )
+            .is_none()
+        );
+        assert!(
+            due_scheduled_activation_for(
+                std::slice::from_ref(&due_secondary),
+                &state,
+                ActivationPool::Secondary,
+                now
+            )
+            .is_some()
+        );
+
+        let due_both = ScheduledActivation {
+            target: ActivationTarget::Both,
+            ..due_secondary
+        };
+        assert!(
+            due_scheduled_activation_for(
+                std::slice::from_ref(&due_both),
+                &state,
+                ActivationPool::Primary,
+                now
+            )
+            .is_some()
+        );
+        assert!(
+            due_scheduled_activation_for(&[due_both], &state, ActivationPool::Secondary, now)
+                .is_some()
+        );
+
+        let upcoming_primary = ScheduledActivation {
+            id: "prim-soon".into(),
+            provider_id: "antigravity".into(),
+            weekday: future_day,
+            weekdays: vec![future_day],
+            time_minutes: future_minutes,
+            enabled: true,
+            target: ActivationTarget::Primary,
+        };
+        assert!(scheduled_activation_within_for(
+            std::slice::from_ref(&upcoming_primary),
+            ActivationPool::Primary,
+            now,
+            AUTO_ACTIVATION_SCHEDULE_GUARD
+        ));
+        assert!(!scheduled_activation_within_for(
+            &[upcoming_primary],
+            ActivationPool::Secondary,
+            now,
+            AUTO_ACTIVATION_SCHEDULE_GUARD
         ));
     }
 }

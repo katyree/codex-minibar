@@ -392,6 +392,9 @@ updated = { "" }
 # English source:
 # refresh-last-updated-relative = Refresh | Last updated { $relative }
 refresh-last-updated-relative = { "" }
+
+# English source:
+# refresh-provider = Refresh { $provider }
 refresh-provider = { "" }
 
 # English source:
@@ -855,7 +858,7 @@ start-a-5-hour-session-at-a-set-time = { "" }
 time = { "" }
 
 # English source:
-# turn-on-codex-or-claude-in-providers-first-with-a-config-folder-l = Turn on Codex or Claude in Providers first, with a config folder login.
+# turn-on-codex-or-claude-in-providers-first-with-a-config-folder-l = Turn on Codex, Claude, or Antigravity in Providers first.
 turn-on-codex-or-claude-in-providers-first-with-a-config-folder-l = { "" }
 
 # English source:
@@ -1373,7 +1376,13 @@ use-two-columns = { "" }
 # English source:
 # several-accounts-of-one-provider = Several accounts of one provider
 several-accounts-of-one-provider = { "" }
+
+# English source:
+# follow-t3-code-accounts = Add T3 Code accounts automatically
 follow-t3-code-accounts = { "" }
+
+# English source:
+# follow-t3-code-accounts-description = Each Antigravity account you sign in to in T3 Code gets its own instance here, named as in T3 Code.
 follow-t3-code-accounts-description = { "" }
 
 # English source:
@@ -1849,7 +1858,7 @@ setup-could-not-be-saved = { "" }
 detected = { "" }
 
 # English source:
-# starts-a-new-codex-or-claude-session-as-soon-as-a-window-is-avail = Starts a new Codex or Claude session as soon as a window is available, instead of waiting for your first request.
+# starts-a-new-codex-or-claude-session-as-soon-as-a-window-is-avail = Starts a new Codex, Claude, or Antigravity (Gemini) session as soon as a window is available, instead of waiting for your first request.
 starts-a-new-codex-or-claude-session-as-soon-as-a-window-is-avail = { "" }
 
 # English source:
@@ -2725,6 +2734,10 @@ reads-supergrok-subscription-credits-from-your-existing-official = { "" }
 reads-command-code-5h-weekly-and-monthly-credits-from-your-existin = { "" }
 
 # English source:
+# reads-workbuddy-token-history-from-your-local-workbuddy-transcripts = Reads token history from your local WorkBuddy session transcripts.
+reads-workbuddy-token-history-from-your-local-workbuddy-transcripts = { "" }
+
+# English source:
 # fetches-kiro-s-live-monthly-credits-with-its-shared-sign-in-recog = Fetches Kiro's live monthly credits with its shared sign-in; recognizes IDE, Crew, and CLI installs.
 fetches-kiro-s-live-monthly-credits-with-its-shared-sign-in-recog = { "" }
 
@@ -2752,14 +2765,20 @@ cursor-app = { "" }
 # antigravity-app = Antigravity app
 antigravity-app = { "" }
 
+# English source:
 # antigravity-profile-folder = Antigravity profile folder
 antigravity-profile-folder = { "" }
 
+# English source:
 # antigravity-default-profile = Leave blank to use the default agy sign-in, or select the GEMINI_HOME of a signed-in profile.
 antigravity-default-profile = { "" }
 
+# English source:
 # antigravity-isolated-profile = Select a signed-in T3 Code profile, or set GEMINI_HOME to this folder and run agy acp --login in SSH mode.
 antigravity-isolated-profile = { "" }
+
+# English source:
+# antigravity-renewal-failed = Antigravity profile session expired and agy could not renew it; open this account in T3 Code or run agy acp with this profile
 antigravity-renewal-failed = { "" }
 
 # English source:
@@ -4046,16 +4065,67 @@ taskbar-show-values = { "" }
 taskbar-show-values-description = { "" }
 
 # English source:
+# taskbar-show-account-count = Show available accounts
+taskbar-show-account-count = { "" }
+
+# English source:
+# taskbar-show-account-count-description = How many accounts in a group still have quota left (for example, 2/3).
+taskbar-show-account-count-description = { "" }
+
+# English source:
 # taskbar-show-pace = Show pace
 taskbar-show-pace = { "" }
 
 # English source:
 # taskbar-show-pace-description = A mark where usage would be right now at an even burn.
 taskbar-show-pace-description = { "" }
+
+# English source:
+# taskbar-show-pace-percentage = Show pace percentage
+taskbar-show-pace-percentage = { "" }
+
+# English source:
+# taskbar-show-pace-percentage-description = Shows how much more or less quota you've used than expected at an even pace.
+taskbar-show-pace-percentage-description = { "" }
+
+# English source:
+# taskbar-color-pace = Color pace indicator
+taskbar-color-pace = { "" }
+
+# English source:
+# taskbar-color-pace-description = Red indicates a deficit and green indicates a reserve.
+taskbar-color-pace-description = { "" }
+
+# English source:
+# taskbar-pace-sign = Pace sign
+taskbar-pace-sign = { "" }
+
+# English source:
+# taskbar-pace-sign-deficit = + for deficit
+taskbar-pace-sign-deficit = { "" }
+
+# English source:
+# taskbar-pace-sign-reserve = + for reserve
+taskbar-pace-sign-reserve = { "" }
+
+# English source:
+# taskbar-all-accounts = Combine all accounts
 taskbar-all-accounts = { "" }
+
+# English source:
+# taskbar-all-accounts-description = Shows the total of every enabled account of this provider: the average left and how many still have quota. The popup lists each account.
 taskbar-all-accounts-description = { "" }
+
+# English source:
+# taskbar-all-accounts-title = { $provider } · all accounts
 taskbar-all-accounts-title = { "" }
+
+# English source:
+# taskbar-accounts-free = Accounts with quota: { $free } of { $total }
 taskbar-accounts-free = { "" }
+
+# English source:
+# taskbar-accounts-next = Next one back in { $time } · { $clock }
 taskbar-accounts-next = { "" }
 
 # English source:
@@ -4321,10 +4391,16 @@ time-late = { "" }
 # English source:
 # popup-floating = Floating panel
 popup-floating = { "" }
+
+# English source:
 # linux-popup-keep-open = Keep open
 linux-popup-keep-open = { "" }
+
+# English source:
 # linux-popup-keep-open-description = Keep the popup open when switching apps. On Wayland, right-click the panel header and choose Always on Top in your desktop's window menu, if available.
 linux-popup-keep-open-description = { "" }
+
+# English source:
 # linux-popup-unpin = Unpin panel
 linux-popup-unpin = { "" }
 
@@ -4467,6 +4543,8 @@ banked-reset-applied = { "" }
 # English source:
 # claude-other-account-needs-cli = Extra Claude accounts need the Claude Code CLI. The Claude app's built-in copy only serves the app's own account.
 claude-other-account-needs-cli = { "" }
+
+# English source:
 # linux-no-tray-title = No system tray found
 linux-no-tray-title = { "" }
 
@@ -4574,43 +4652,340 @@ linux-reads-subscription-quota-from-your-existing-official-agy-windows = { "" }
 # linux-folder-with-agy-exe-agy-cmd-or-agy-ps1-leave-empty-to-find-it-aut = Folder with the agy executable. Leave empty to find it automatically.
 linux-folder-with-agy-exe-agy-cmd-or-agy-ps1-leave-empty-to-find-it-aut = { "" }
 
-linux-folder-with-grok-cli = Folder with the grok executable. Leave empty to find it automatically.
-linux-folder-with-command-code-cli = Folder with command-code or cmd. Leave empty to find it automatically.
+# English source:
+# linux-folder-with-grok-cli = Folder with the grok executable. Leave empty to find it automatically.
+linux-folder-with-grok-cli = { "" }
 
-usage-currency = Usage currency
-usage-currency-description = Display usage costs at the latest available rate, including historical usage.
-currency-unavailable = Rate unavailable; showing USD
-currency-cached = Cached rate
-currency-latest = Latest rate
-currency-usd = Usage currency: USD
-currency-daily-cost = Daily cost in the selected currency
-currency-cost-by-model = Cost by model
-no-matching-currencies = No matching currencies
-currency-symbol = Currency symbol
-currency-symbol-description = Shown exactly as typed, spaces included. Leave empty for the default.
-currency-symbol-position = Symbol position
-currency-symbol-before = Before amount
-currency-symbol-after = After amount
-currency-source = Rates by Exchange Rate API
-reads-workbuddy-token-history-from-your-local-workbuddy-transcripts = { "" }
+# English source:
+# linux-folder-with-command-code-cli = Folder with command-code or cmd. Leave empty to find it automatically.
+linux-folder-with-command-code-cli = { "" }
 
-# Daily hours
+# English source:
+# usage-currency = Usage currency
+usage-currency = { "" }
+
+# English source:
+# usage-currency-description = Display usage costs at the latest available rate, including historical usage.
+usage-currency-description = { "" }
+
+# English source:
+# currency-unavailable = Rate unavailable; showing USD
+currency-unavailable = { "" }
+
+# English source:
+# currency-cached = Cached rate
+currency-cached = { "" }
+
+# English source:
+# currency-latest = Latest rate
+currency-latest = { "" }
+
+# English source:
+# currency-usd = Usage currency: USD
+currency-usd = { "" }
+
+# English source:
+# currency-daily-cost = Daily cost in the selected currency
+currency-daily-cost = { "" }
+
+# English source:
+# currency-cost-by-model = Cost by model
+currency-cost-by-model = { "" }
+
+# English source:
+# no-matching-currencies = No matching currencies
+no-matching-currencies = { "" }
+
+# English source:
+# currency-symbol = Currency symbol
+currency-symbol = { "" }
+
+# English source:
+# currency-symbol-description = Shown exactly as typed, spaces included. Leave empty for the default.
+currency-symbol-description = { "" }
+
+# English source:
+# currency-symbol-position = Symbol position
+currency-symbol-position = { "" }
+
+# English source:
+# currency-symbol-before = Before amount
+currency-symbol-before = { "" }
+
+# English source:
+# currency-symbol-after = After amount
+currency-symbol-after = { "" }
+
+# English source:
+# currency-source = Rates by Exchange Rate API
+currency-source = { "" }
+
+# English source:
+# freebuff-daily-hours = Daily hours
 freebuff-daily-hours = { "" }
-# Wallet
+
+# English source:
+# freebuff-wallet = Wallet
 freebuff-wallet = { "" }
-# Freebuff CLI folder
+
+# English source:
+# freebuff-cli-folder = Freebuff CLI folder
 freebuff-cli-folder = { "" }
-# Folder containing the Freebuff launcher. Leave blank to find it automatically.
+
+# English source:
+# freebuff-cli-folder-description = Folder containing the Freebuff launcher. Leave blank to find it automatically.
 freebuff-cli-folder-description = { "" }
-# Found a Freebuff sign-in on this device.
+
+# English source:
+# freebuff-sign-in-found = Found a Freebuff sign-in on this device.
 freebuff-sign-in-found = { "" }
-# Open Freebuff and sign in.
+
+# English source:
+# freebuff-sign-in-required = Open Freebuff and sign in.
 freebuff-sign-in-required = { "" }
-# Reads daily hours and the wallet balance from your Freebuff account.
+
+# English source:
+# freebuff-runtime-description = Reads daily hours and the wallet balance from your Freebuff account.
 freebuff-runtime-description = { "" }
-# Freebuff rejected your sign-in. Sign in again in Freebuff.
+
+# English source:
+# freebuff-sign-in-rejected = Freebuff rejected your sign-in. Sign in again in Freebuff.
 freebuff-sign-in-rejected = { "" }
-# The Freebuff token could not be read from your system credential store.
+
+# English source:
+# freebuff-keychain-unavailable = The Freebuff token could not be read from your system credential store.
 freebuff-keychain-unavailable = { "" }
-# Freebuff did not report a quota for this account.
+
+# English source:
+# freebuff-quota-unavailable = Freebuff did not report a quota for this account.
 freebuff-quota-unavailable = { "" }
+
+# English source:
+# muse-cli-folder = Muse Code CLI folder
+muse-cli-folder = { "" }
+
+# English source:
+# muse-cli-folder-description = Folder containing the muse launcher. Leave blank to find it automatically.
+muse-cli-folder-description = { "" }
+
+# English source:
+# muse-sign-in-found = Found a Muse Code sign-in on this device.
+muse-sign-in-found = { "" }
+
+# English source:
+# muse-sign-in-required = Run `muse login` to sign in to Muse Code.
+muse-sign-in-required = { "" }
+
+# English source:
+# muse-runtime-description = Reads your Muse Code plan, 5-hour and weekly usage, and token history from your Muse Code CLI sign-in.
+muse-runtime-description = { "" }
+
+# English source:
+# muse-sign-in-rejected = Muse Code rejected your sign-in. Run `muse login` again.
+muse-sign-in-rejected = { "" }
+
+# English source:
+# muse-device-login-required = Muse Code needs a device sign-in. Run `muse login` again.
+muse-device-login-required = { "" }
+
+# English source:
+# muse-keychain-unavailable = The Muse Code token could not be read from your system credential store.
+muse-keychain-unavailable = { "" }
+
+# English source:
+# muse-payment-required = Muse Code needs a payment method. Finish billing at dev.meta.ai.
+muse-payment-required = { "" }
+
+# English source:
+# muse-no-subscription = No Muse Code subscription is active for this sign-in.
+muse-no-subscription = { "" }
+
+# English source:
+# add-activation-provider-in-providers-first = Add Codex, Claude, or Antigravity in Providers first.
+add-activation-provider-in-providers-first = { "" }
+
+# English source:
+# quota-pool = Quota pool
+quota-pool = { "" }
+
+# English source:
+# both = Both
+both = { "" }
+
+# English source:
+# provider-pool-label = { $provider } · { $pool }
+provider-pool-label = { "" }
+
+# English source:
+# automatic-activation-pool = Automatic activation · { $pool }
+automatic-activation-pool = { "" }
+
+# English source:
+# quota-history = Quota history
+quota-history = { "" }
+# quota-history-reset = Reset detected
+quota-history-reset = { "" }
+# quota-history-before = Before { $value }
+quota-history-before = { "" }
+# quota-history-since = Unchanged since { $when }
+quota-history-since = { "" }
+# quota-history-gap = No readings
+quota-history-gap = { "" }
+# quota-zoom-in = Zoom in
+quota-zoom-in = { "" }
+# quota-zoom-out = Zoom out
+quota-zoom-out = { "" }
+# quota-zoom-help = Scroll to zoom. Drag to pan. Double-click to toggle zoom.
+quota-zoom-help = { "" }
+
+# English source:
+# quota-history-summary = Average used { $average }% · Limit reached in { $hits } of { $total } periods
+quota-history-summary = { "" }
+
+# English source:
+# quota-history-summary-left = Average remaining { $average }% · Limit reached in { $hits } of { $total } periods
+quota-history-summary-left = { "" }
+
+# taskbar-hover = Widget
+taskbar-hover = { "" }
+# taskbar-hover-description = Choose cards for Home, the provider tab and the preview when hovering over a taskbar widget.
+taskbar-hover-description = { "" }
+
+# account-group = Account group
+account-group = { "" }
+# group-overview = Overview
+group-overview = { "" }
+# account-group-hint = Combine limits for selected accounts of this provider.
+account-group-hint = { "" }
+# create-account-group = Create group
+create-account-group = { "" }
+# account-group-required = Enter a group name and select at least one available account.
+account-group-required = { "" }
+# account-group-exists = This provider already has a group with that name.
+account-group-exists = { "" }
+# disband-account-group = Disband group
+disband-account-group = { "" }
+# disband-account-group-confirm = Group "{$name}" will be removed. All {$count} accounts will remain available individually, keeping their settings and usage history. Widgets linked to this group will be disabled.
+disband-account-group-confirm = { "" }
+# account-group-disbanded = Group "{$name}" disbanded
+account-group-disbanded = { "" }
+# account-group-shared = Shared (default)
+account-group-shared = { "" }
+# account-group-standalone = Standalone
+account-group-standalone = { "" }
+# show-group-on-home = Show group overview on Home
+show-group-on-home = { "" }
+# show-group-on-home-hint = Displays combined limits for all accounts in this group on the Home tab.
+show-group-on-home-hint = { "" }
+# combine-group-in-usage = Combine group in Usage
+combine-group-in-usage = { "" }
+# combine-group-in-usage-hint = Sum this group’s accounts into one entry in the Home Usage widget and on the Usage tab.
+combine-group-in-usage-hint = { "" }
+# show-account-individually-on-home = Show this account separately on Home
+show-account-individually-on-home = { "" }
+# show-account-individually-on-home-hint = Adds an individual card for this account on Home alongside or instead of the group overview.
+show-account-individually-on-home-hint = { "" }
+
+# home-widgets = Home widgets
+home-widgets = { "" }
+# home-widgets-hint = Drag widgets onto Home to add them, or drag them back here to remove.
+home-widgets-hint = { "" }
+# home-widgets-hint-wayland = Click a widget to add it to Home, or click × on Home to remove it.
+home-widgets-hint-wayland = { "" }
+# home-widget-added = Added
+home-widget-added = { "" }
+# home-widget-remove = Remove from Home
+home-widget-remove = { "" }
+# home-widget-drop-to-add = Drop here to add to Home
+home-widget-drop-to-add = { "" }
+# home-widget-drop-to-remove = Drop here to remove from Home
+home-widget-drop-to-remove = { "" }
+# home-widget-sample = Sample
+home-widget-sample = { "" }
+# home-empty-title = Home is empty
+home-empty-title = { "" }
+# home-empty-hint = Edit Home to add widgets from your enabled providers.
+home-empty-hint = { "" }
+
+# beta = Beta
+beta = { "" }
+# beta-provider-tooltip = New in Minibar and not yet tested with many accounts. Please report anything that looks wrong on GitHub.
+beta-provider-tooltip = { "" }
+# premium-requests = Premium requests
+premium-requests = { "" }
+# chat = Chat
+chat = { "" }
+# mcp-tools = MCP
+mcp-tools = { "" }
+# edit-predictions = Edit predictions
+edit-predictions = { "" }
+# github-token = GitHub token
+github-token = { "" }
+# minibar-forgets-the-saved-token-of-name-copilot = Minibar forgets the saved token of { $v0 }. It keeps working with a Copilot sign-in in your editor.
+minibar-forgets-the-saved-token-of-name-copilot = { "" }
+# minibar-forgets-the-saved-key-of-name = Minibar forgets the saved key of { $v0 }.
+minibar-forgets-the-saved-key-of-name = { "" }
+# api-key-from-the-environment = API key from the environment
+api-key-from-the-environment = { "" }
+# copilot-editor-sign-in = Copilot sign-in in your editor
+copilot-editor-sign-in = { "" }
+# zed-sign-in = Zed editor sign-in
+zed-sign-in = { "" }
+# copilot-provider-description = Reads Copilot premium-request and chat quotas from the Copilot sign-in in your editor or a GitHub token.
+copilot-provider-description = { "" }
+# zai-provider-description = Reads the 5-hour, weekly and MCP quotas of a Z.ai GLM Coding Plan with an API key.
+zai-provider-description = { "" }
+# kimi-provider-description = Reads the 5-hour, weekly and monthly Kimi Code quotas with a Kimi Code API key.
+kimi-provider-description = { "" }
+# deepseek-provider-description = Reads the DeepSeek API balance with an API key.
+deepseek-provider-description = { "" }
+# zed-provider-description = Reads Zed edit predictions and plan from the Zed editor's sign-in.
+zed-provider-description = { "" }
+# needs-a-copilot-sign-in-or-a-github-token = Needs a Copilot sign-in or a GitHub token
+needs-a-copilot-sign-in-or-a-github-token = { "" }
+# needs-a-github-token = Needs a GitHub token
+needs-a-github-token = { "" }
+# sign-in-to-zed-first = Sign in to Zed first
+sign-in-to-zed-first = { "" }
+# using-the-zed-editor-sign-in = Using the Zed editor sign-in
+using-the-zed-editor-sign-in = { "" }
+# using-the-copilot-sign-in-from-your-editor = Using the Copilot sign-in from your editor
+using-the-copilot-sign-in-from-your-editor = { "" }
+# using-an-api-key-from-the-environment = Using an API key from the environment
+using-an-api-key-from-the-environment = { "" }
+# optional-only-needed-without-a-copilot-sign-in-in-your-editor = Optional. Only needed without a Copilot sign-in in your editor.
+optional-only-needed-without-a-copilot-sign-in-in-your-editor = { "" }
+# add-the-api-key-of-the-account-to-track-or-set-env = Add the API key of the account to track, or set { $env } before starting Minibar.
+add-the-api-key-of-the-account-to-track-or-set-env = { "" }
+# found-a-copilot-sign-in-on-this-pc = Found a Copilot sign-in on this PC.
+found-a-copilot-sign-in-on-this-pc = { "" }
+# not-found-sign-in-to-copilot-in-your-editor-or-add-a-token-later = Not found. Sign in to Copilot in your editor, or add a GitHub token later.
+not-found-sign-in-to-copilot-in-your-editor-or-add-a-token-later = { "" }
+# found-an-api-key = Found an API key.
+found-an-api-key = { "" }
+# add-its-api-key-in-providers-after-setup = Add its API key in Providers after setup.
+add-its-api-key-in-providers-after-setup = { "" }
+# found-a-zed-sign-in-on-this-pc = Found a Zed sign-in on this PC.
+found-a-zed-sign-in-on-this-pc = { "" }
+# not-found-sign-in-to-zed-before-enabling-it = Not found. Sign in to Zed before enabling it.
+not-found-sign-in-to-zed-before-enabling-it = { "" }
+# daily-requests = Daily requests
+daily-requests = { "" }
+# tokens-per-minute = Tokens / min
+tokens-per-minute = { "" }
+# groq-provider-description = Reads per-model daily request and per-minute token rate-limit headers from GroqCloud with an API key (uses one request per refresh).
+groq-provider-description = { "" }
+# groq-model = Model
+groq-model = { "" }
+# groq-model-description = Model whose rate-limit headers are queried. Leave empty for llama-3.1-8b-instant.
+groq-model-description = { "" }
+# github-cli-sign-in = GitHub CLI sign-in
+github-cli-sign-in = { "" }
+# using-github-cli-sign-in = Using the GitHub CLI sign-in
+using-github-cli-sign-in = { "" }
+# kimi-code-cli-sign-in = Kimi Code CLI sign-in
+kimi-code-cli-sign-in = { "" }
+# using-kimi-code-cli-sign-in = Using the Kimi Code CLI sign-in
+using-kimi-code-cli-sign-in = { "" }
+# optional-only-needed-without-kimi-cli-or-env = Optional. Only needed without a Kimi Code CLI sign-in or KIMI_CODE_API_KEY.
+optional-only-needed-without-kimi-cli-or-env = { "" }

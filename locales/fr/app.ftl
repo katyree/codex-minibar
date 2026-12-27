@@ -627,7 +627,7 @@ start-a-5-hour-session-at-a-set-time = Démarrez une séance de 5 heures à une 
 time = Heure
 
 # src/ui/settings_window/activation.rs
-turn-on-codex-or-claude-in-providers-first-with-a-config-folder-l = Activez d'abord Codex ou Claude dans les fournisseurs, avec une connexion au dossier de configuration.
+turn-on-codex-or-claude-in-providers-first-with-a-config-folder-l = Activez d'abord Codex, Claude ou Antigravity dans « Fournisseurs ».
 
 # src/ui/settings_window/activation.rs
 no-quiet-periods-yet = Aucune période de pause pour l'instant.
@@ -1246,7 +1246,7 @@ setup-could-not-be-saved = La configuration n'a pas pu être enregistrée
 detected = Détecté
 
 # src/ui/settings_window/onboarding.rs
-starts-a-new-codex-or-claude-session-as-soon-as-a-window-is-avail = Démarre une nouvelle session Codex ou Claude dès qu'un quota est disponible, sans attendre votre première requête.
+starts-a-new-codex-or-claude-session-as-soon-as-a-window-is-avail = Démarre une nouvelle session Codex, Claude ou Antigravity (Gemini) dès qu'un quota est disponible, sans attendre votre première requête.
 
 # src/ui/settings_window/onboarding.rs
 collect-usage-data = Collecter des données d'utilisation
@@ -2817,8 +2817,17 @@ taskbar-show-labels = Afficher les libellés
 taskbar-show-labels-description = Des noms courts comme 5 h et 7 j à côté des valeurs.
 taskbar-show-values = Afficher les pourcentages
 taskbar-show-values-description = Les pourcentages des quotas sur le widget.
+taskbar-show-account-count = Afficher les comptes disponibles
+taskbar-show-account-count-description = Combien de comptes d’un groupe ont encore du quota disponible (par exemple, 2/3).
 taskbar-show-pace = Afficher le rythme
 taskbar-show-pace-description = Un repère là où en serait l'utilisation maintenant à un rythme régulier.
+taskbar-show-pace-percentage = Afficher le rythme en pourcentage
+taskbar-show-pace-percentage-description = Indique l’écart entre votre consommation réelle et celle prévue à un rythme régulier.
+taskbar-color-pace = Colorer l’indicateur de rythme
+taskbar-color-pace-description = Le rouge indique un dépassement du rythme prévu et le vert, une marge.
+taskbar-pace-sign = Signe du rythme
+taskbar-pace-sign-deficit = + pour un dépassement
+taskbar-pace-sign-reserve = + pour une marge
 taskbar-all-accounts = Combiner tous les comptes
 taskbar-all-accounts-description = Affiche le total de tous les comptes activés de ce fournisseur : la moyenne restante et combien ont encore du quota. La fenêtre liste chaque compte.
 taskbar-all-accounts-title = { $provider } · tous les comptes
@@ -3155,3 +3164,106 @@ freebuff-runtime-description = Lit les heures quotidiennes et le solde du portef
 freebuff-sign-in-rejected = Freebuff a refus? la connexion. Reconnectez-vous dans Freebuff.
 freebuff-keychain-unavailable = Impossible de lire le jeton Freebuff dans le gestionnaire d’identifiants du système.
 freebuff-quota-unavailable = Freebuff n’a indiqué aucun quota pour ce compte.
+
+muse-cli-folder = Dossier de Muse Code CLI
+muse-cli-folder-description = Dossier contenant le lanceur muse. Laissez vide pour le trouver automatiquement.
+muse-sign-in-found = Une connexion Muse Code a été trouvée sur cet appareil.
+muse-sign-in-required = Exécutez `muse login` pour vous connecter à Muse Code.
+muse-runtime-description = Lit votre forfait Muse Code, l’utilisation sur 5 heures et sur la semaine, et l’historique des jetons depuis votre connexion Muse Code CLI.
+muse-sign-in-rejected = Muse Code a refusé votre connexion. Exécutez de nouveau `muse login`.
+muse-device-login-required = Muse Code nécessite une connexion par appareil. Exécutez de nouveau `muse login`.
+muse-keychain-unavailable = Impossible de lire le jeton Muse Code dans le magasin d’identifiants du système.
+muse-payment-required = Muse Code nécessite un moyen de paiement. Terminez la facturation sur dev.meta.ai.
+muse-no-subscription = Aucun abonnement Muse Code n’est actif pour cette connexion.
+
+add-activation-provider-in-providers-first = Ajoutez d'abord Codex, Claude ou Antigravity dans « Fournisseurs ».
+quota-pool = Pool de quota
+both = Les deux
+provider-pool-label = { $provider } · { $pool }
+automatic-activation-pool = Activation automatique · { $pool }
+
+quota-history = Historique des quotas
+quota-history-reset = Réinitialisation détectée
+quota-history-before = Avant { $value }
+quota-history-since = Inchangé depuis le { $when }
+quota-history-gap = Aucun relevé
+quota-zoom-in = Zoom avant
+quota-zoom-out = Zoom arrière
+quota-zoom-help = Utilisez la molette pour zoomer. Faites glisser pour déplacer la vue. Double-cliquez pour basculer le zoom.
+quota-history-summary = Utilisation moyenne de { $average }% · Quota atteint sur { $hits } des { $total } périodes
+quota-history-summary-left = Solde moyen restant { $average }% · Quota atteint sur { $hits } des { $total } périodes
+
+taskbar-hover = Widget
+taskbar-hover-description = Choisissez les cartes de l’accueil, de l’onglet du fournisseur et de l’aperçu au survol du widget de la barre des tâches.
+
+account-group = Groupe de comptes
+group-overview = Aperçu
+account-group-hint = Cumulez les limites des comptes sélectionnés de ce fournisseur.
+create-account-group = Créer un groupe
+account-group-required = Saisissez un nom de groupe et sélectionnez au moins un compte disponible.
+account-group-exists = Ce fournisseur a déjà un groupe de ce nom.
+disband-account-group = Dissoudre le groupe
+disband-account-group-confirm = Le groupe « {$name} » sera supprimé. Les {$count} comptes resteront disponibles individuellement avec leurs paramètres et leur historique d’utilisation. Les widgets liés à ce groupe seront désactivés.
+account-group-disbanded = Groupe « {$name} » dissous
+account-group-shared = Partagé (par défaut)
+account-group-standalone = Séparé
+show-group-on-home = Afficher l’aperçu du groupe sur l’Accueil
+show-group-on-home-hint = Affiche les limites cumulées de tous les comptes de ce groupe sur l’onglet Accueil.
+combine-group-in-usage = Regrouper dans Utilisation
+combine-group-in-usage-hint = Additionne les comptes de ce groupe en une seule entrée dans le widget Utilisation de l’Accueil et sur l’onglet Utilisation.
+show-account-individually-on-home = Afficher ce compte séparément sur l’Accueil
+show-account-individually-on-home-hint = Ajoute une carte individuelle pour ce compte sur l’Accueil en plus ou à la place de l’aperçu du groupe.
+
+home-widgets = Widgets de l’Accueil
+home-widgets-hint = Glissez les widgets sur l’Accueil pour les ajouter, ou ramenez-les ici pour les retirer.
+home-widgets-hint-wayland = Cliquez sur un widget pour l’ajouter à l’Accueil, ou cliquez sur × sur l’Accueil pour le retirer.
+home-widget-added = Ajouté
+home-widget-remove = Retirer de l’Accueil
+home-widget-drop-to-add = Déposer ici pour ajouter à l’Accueil
+home-widget-drop-to-remove = Déposer ici pour retirer de l’Accueil
+home-widget-sample = Exemple
+home-empty-title = L’Accueil est vide
+home-empty-hint = Modifiez l’Accueil pour ajouter des widgets de vos fournisseurs activés.
+
+# src/providers/registry.rs (beta providers)
+beta = Bêta
+beta-provider-tooltip = Nouveau dans Minibar et encore peu testé. Signalez sur GitHub tout ce qui semble incorrect.
+premium-requests = Requêtes premium
+chat = Chat
+mcp-tools = MCP
+edit-predictions = Prédictions de modification
+github-token = Jeton GitHub
+minibar-forgets-the-saved-token-of-name-copilot = Minibar oublie le jeton enregistré de { $v0 }. Il continue de fonctionner avec une connexion Copilot dans votre éditeur.
+minibar-forgets-the-saved-key-of-name = Minibar oublie la clé enregistrée de { $v0 }.
+api-key-from-the-environment = Clé API de l'environnement
+copilot-editor-sign-in = Connexion Copilot dans votre éditeur
+zed-sign-in = Connexion de l'éditeur Zed
+copilot-provider-description = Lit les quotas de requêtes premium et de chat de Copilot depuis la connexion Copilot de votre éditeur ou un jeton GitHub.
+zai-provider-description = Lit les quotas de 5 heures, hebdomadaires et MCP d'un Z.ai GLM Coding Plan avec une clé API.
+kimi-provider-description = Lit les quotas de 5 heures, hebdomadaires et mensuels de Kimi Code avec une clé API Kimi Code.
+deepseek-provider-description = Lit le solde de l'API DeepSeek avec une clé API.
+zed-provider-description = Lit les prédictions de modification et l'offre Zed depuis la connexion de l'éditeur Zed.
+needs-a-copilot-sign-in-or-a-github-token = Nécessite une connexion Copilot ou un jeton GitHub
+needs-a-github-token = Nécessite un jeton GitHub
+sign-in-to-zed-first = Connectez-vous d'abord à Zed
+using-the-zed-editor-sign-in = Utilise la connexion de l'éditeur Zed
+using-the-copilot-sign-in-from-your-editor = Utilise la connexion Copilot de votre éditeur
+using-an-api-key-from-the-environment = Utilise une clé API de l'environnement
+optional-only-needed-without-a-copilot-sign-in-in-your-editor = Facultatif. Nécessaire uniquement sans connexion Copilot dans votre éditeur.
+add-the-api-key-of-the-account-to-track-or-set-env = Ajoutez la clé API du compte à suivre, ou définissez { $env } avant de lancer Minibar.
+found-a-copilot-sign-in-on-this-pc = Connexion Copilot trouvée sur ce PC.
+not-found-sign-in-to-copilot-in-your-editor-or-add-a-token-later = Introuvable. Connectez-vous à Copilot dans votre éditeur ou ajoutez un jeton GitHub plus tard.
+found-an-api-key = Clé API trouvée.
+add-its-api-key-in-providers-after-setup = Ajoutez sa clé API dans Fournisseurs après la configuration.
+found-a-zed-sign-in-on-this-pc = Connexion Zed trouvée sur ce PC.
+not-found-sign-in-to-zed-before-enabling-it = Introuvable. Connectez-vous à Zed avant de l'activer.
+daily-requests = Requêtes quotidiennes
+tokens-per-minute = Jetons / min
+groq-provider-description = Lit les en-têtes de limite quotidienne de requêtes et de jetons par minute par modèle depuis GroqCloud avec une clé API (consomme une requête par actualisation).
+groq-model = Modèle
+groq-model-description = Modèle dont les limites sont interrogées. Laissez vide pour llama-3.1-8b-instant.
+github-cli-sign-in = Connexion GitHub CLI
+using-github-cli-sign-in = Utilise la connexion GitHub CLI
+kimi-code-cli-sign-in = Connexion Kimi Code CLI
+using-kimi-code-cli-sign-in = Utilise la connexion Kimi Code CLI
+optional-only-needed-without-kimi-cli-or-env = Facultatif. Uniquement nécessaire sans connexion Kimi Code CLI ni KIMI_CODE_API_KEY.

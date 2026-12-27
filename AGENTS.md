@@ -1,4 +1,4 @@
-Always check docs and examples before doing UI work. LLM doesn't have great knowledge of GPUI; read the vendored `gpui` crate sources and its `examples/` in the cargo registry.
+Before UI work, read the GPUI docs, sources, and `examples/` in the Cargo registry. The Windows renderer is patched in `vendor/gpui_renderer_d3d11`.
 
 Always run `cargo check` after changes related to the app to ensure the code is correct. No need to run it after changes related to the website.
 
@@ -18,7 +18,7 @@ main checkout's warm `target` directory instead of rebuilding all dependencies:
 .\cargo-worktree.ps1 clippy --all-targets --all-features --locked '--' -D warnings
 ```
 
-Set `CARGO_NET_GIT_FETCH_WITH_CLI=true` for the pinned windows-rs dependency, matching CI. `build.ps1` honors `CARGO_TARGET_DIR` for packaging as well as compilation.
+Set `CARGO_NET_GIT_FETCH_WITH_CLI=true` to match CI. `build.ps1` honors `CARGO_TARGET_DIR` for packaging as well as compilation.
 
 The wrapper resolves the main checkout through `git --git-common-dir`, runs Cargo
 in the current worktree, forwards arguments and exit codes, and restores the
@@ -61,6 +61,8 @@ The Settings and onboarding windows are GPUI windows in the same application as 
 
 When adding or changing a provider, update every provider enumeration, settings migration, worker lifecycle, popup state, tray source and provider-tab path as one atomic change. Popup provider tabs carry their instance (or driver) identity in their GPUI element id, so a slot can never keep another provider's icon, badge or label; keep it that way when adding tab kinds.
 
+Keep Stream Deck's `PROVIDER_LOGOS` in `streamdeck/src/render.ts` and `fallbackProviders` in the plugin's `ui/index.html` aligned with the registry. The fork installs the package from its own `data/` directory. Bump the plugin manifest version and run `npm test` and `npm run pack` from `streamdeck/` when changing the plugin.
+
 Before finishing provider UI work, verify all enabled-provider combinations (each provider alone, every pair, all providers, and none) in code review. Confirm that every visible tab has the right label/icon and points to the matching provider snapshot. Always run `cargo check` after the change; never launch the app to perform that verification on LF-PC.
 
 https://github.com/steipete/CodexBar - similar app for macos. You can use it as a reference for the features and implementations.
@@ -75,10 +77,12 @@ All layout shifts have to be animated, respect the user's preference for animati
 
 ## Muse live verification
 
+Keep the fork's muse.ai provider (`muse-ai`, `providers::muse_ai`) separate from upstream Muse Code (`muse`, `providers::muse`). Only muse.ai uses the Chrome extension and saved browser sessions.
+
 Muse's `POST /api/auth/check` requires same-origin Fetch Metadata headers.
 To verify an authorized saved session through the real client, set
 `CODEX_MINIBAR_MUSE_TEST_INSTANCE` to its configured instance id and run
-`./cargo-worktree.ps1 test --lib providers::muse::tests::live_saved_session_reads_weekly_usage --locked '--' --ignored --exact`.
+`./cargo-worktree.ps1 test --lib providers::muse_ai::tests::live_saved_session_reads_weekly_usage --locked '--' --ignored --exact`.
 This opt-in test contacts Muse and can persist renewed cookies. It does not launch the app or print credentials.
 
 ## Linux

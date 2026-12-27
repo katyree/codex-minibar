@@ -18,7 +18,7 @@ use super::{
 };
 
 /// The settings format this build writes.
-pub const SETTINGS_VERSION: u32 = 42;
+pub const SETTINGS_VERSION: u32 = 44;
 /// First version where the taskbar widget is shown by default.
 pub(super) const TASKBAR_DEFAULT_VERSION: u32 = 41;
 /// First version with provider instances.
@@ -327,10 +327,17 @@ fn instances_from_legacy(legacy: &LegacyV38) -> Migrated {
             ProviderKind::OpenCodeZen
             | ProviderKind::OpenCodeGo
             | ProviderKind::Junie
-            | ProviderKind::Muse
+            | ProviderKind::MuseAi
             | ProviderKind::CommandCode
             | ProviderKind::WorkBuddy
-            | ProviderKind::Freebuff => instances.push(base),
+            | ProviderKind::Freebuff
+            | ProviderKind::Muse
+            | ProviderKind::Copilot
+            | ProviderKind::Zai
+            | ProviderKind::Kimi
+            | ProviderKind::DeepSeek
+            | ProviderKind::Zed
+            | ProviderKind::Groq => instances.push(base),
         }
     }
 
@@ -1309,6 +1316,61 @@ pub(super) fn migrate(document: &mut toml::Value, mut version: u32) -> Result<()
                 root.insert("version".into(), toml::Value::Integer(42));
                 version = 42;
             }
+            42 => {
+                let root = document
+                    .as_table_mut()
+                    .context("settings root must be a TOML table")?;
+                if let Some(instances) = root
+                    .get_mut("instances")
+                    .and_then(toml::Value::as_array_mut)
+                {
+                    // Before Muse Code, the fork serialized the muse.ai driver as
+                    // "muse". Keep the instance id used by widgets and saved sessions.
+                    for instance in instances.iter_mut() {
+                        if instance.get("driver").and_then(toml::Value::as_str) == Some("muse")
+                            && instance
+                                .get("id")
+                                .and_then(toml::Value::as_str)
+                                .is_some_and(|id| id == "muse-ai" || id.starts_with("muse-ai-"))
+                        {
+                            instance["driver"] = to_value(&ProviderKind::MuseAi)?;
+                        }
+                    }
+                    if !instances.iter().any(|instance| {
+                        instance.get("driver").and_then(toml::Value::as_str) == Some("muse")
+                    }) {
+                        instances.push(to_value(&ProviderInstance::primary(ProviderKind::Muse))?);
+                    }
+                }
+                root.insert("version".into(), toml::Value::Integer(43));
+                version = 43;
+            }
+            43 => {
+                let root = document
+                    .as_table_mut()
+                    .context("settings root must be a TOML table")?;
+                if let Some(instances) = root
+                    .get_mut("instances")
+                    .and_then(toml::Value::as_array_mut)
+                {
+                    for kind in [
+                        ProviderKind::Copilot,
+                        ProviderKind::Zai,
+                        ProviderKind::Kimi,
+                        ProviderKind::DeepSeek,
+                        ProviderKind::Zed,
+                        ProviderKind::Groq,
+                    ] {
+                        if !instances.iter().any(|instance| {
+                            instance.get("driver").and_then(toml::Value::as_str) == Some(kind.id())
+                        }) {
+                            instances.push(to_value(&ProviderInstance::primary(kind))?);
+                        }
+                    }
+                }
+                root.insert("version".into(), toml::Value::Integer(44));
+                version = 44;
+            }
             // Unknown future/gap versions: stamp current and keep decoding with
             // serde defaults rather than refusing to start.
             _ => {
@@ -1357,6 +1419,76 @@ enabled = true
         super::migrate(&mut document, SETTINGS_VERSION).unwrap();
         let settings: Settings = document.try_into().unwrap();
         assert!(settings.instance_by_id("freebuff").is_none());
+    }
+
+    #[test]
+    fn adds_muse_disabled_on_upgrade_and_respects_removal_afterward() {
+        let mut document: toml::Value = toml::from_str(
+            r#"
+version = 42
+[[instances]]
+id = "codex"
+driver = "codex"
+name = "Codex"
+enabled = true
+"#,
+        )
+        .unwrap();
+        super::migrate(&mut document, 42).unwrap();
+        let mut settings: Settings = document.try_into().unwrap();
+        assert_eq!(settings.enabled_providers().len(), 1);
+        let muse = settings.instance_by_id("muse").unwrap();
+        assert_eq!(muse.driver, ProviderKind::Muse);
+        assert!(!muse.enabled);
+
+        settings
+            .instances
+            .retain(|instance| instance.driver != ProviderKind::Muse);
+        let mut document = to_value(&settings).unwrap();
+        super::migrate(&mut document, SETTINGS_VERSION).unwrap();
+        let settings: Settings = document.try_into().unwrap();
+        assert!(settings.instance_by_id("muse").is_none());
+    }
+
+    #[test]
+    fn adds_beta_providers_disabled_on_upgrade_and_respects_removal_afterward() {
+        let mut document: toml::Value = toml::from_str(
+            r#"
+version = 43
+[[instances]]
+id = "codex"
+driver = "codex"
+name = "Codex"
+enabled = true
+"#,
+        )
+        .unwrap();
+        super::migrate(&mut document, 43).unwrap();
+        let mut settings: Settings = document.try_into().unwrap();
+        assert_eq!(settings.enabled_providers().len(), 1);
+        let added = [
+            ProviderKind::Copilot,
+            ProviderKind::Zai,
+            ProviderKind::Kimi,
+            ProviderKind::DeepSeek,
+            ProviderKind::Zed,
+            ProviderKind::Groq,
+        ];
+        for kind in added {
+            let instance = settings.instance_by_id(kind.id()).unwrap();
+            assert_eq!(instance.driver, kind);
+            assert!(!instance.enabled);
+        }
+
+        settings
+            .instances
+            .retain(|instance| !added.contains(&instance.driver));
+        let mut document = to_value(&settings).unwrap();
+        super::migrate(&mut document, SETTINGS_VERSION).unwrap();
+        let settings: Settings = document.try_into().unwrap();
+        for kind in added {
+            assert!(settings.instance_by_id(kind.id()).is_none());
+        }
     }
 
     fn migrate(raw: &str) -> Settings {
@@ -1418,7 +1550,7 @@ enabled = false
         assert!(!codex.enabled && !codex.auto_activation);
         assert_eq!(codex.name, "Codex");
         assert!(!settings.instance_by_id("cursor").unwrap().usage_stats);
-        assert_eq!(settings.popup_tab_mode, PopupTabMode::Separate);
+        assert_eq!(settings.popup_tab_mode, PopupTabMode::GroupedSwitcher);
         assert_eq!(
             settings
                 .popup_home_order

@@ -623,7 +623,7 @@ start-a-5-hour-session-at-a-set-time = Belirlenen saatte 5 saatlik oturum başla
 time = Saat
 
 # src/ui/settings_window/activation.rs
-turn-on-codex-or-claude-in-providers-first-with-a-config-folder-l = Önce Sağlayıcılar bölümünde yapılandırma klasörüyle oturum açarak Codex veya Claude'u etkinleştirin.
+turn-on-codex-or-claude-in-providers-first-with-a-config-folder-l = Önce Sağlayıcılar bölümünde Codex, Claude veya Antigravity'yi etkinleştirin.
 
 # src/ui/settings_window/activation.rs
 no-quiet-periods-yet = Henüz sessiz dönem yok.
@@ -1259,7 +1259,7 @@ setup-could-not-be-saved = Kurulum kaydedilemedi
 detected = Algılandı
 
 # src/ui/settings_window/onboarding.rs
-starts-a-new-codex-or-claude-session-as-soon-as-a-window-is-avail = İlk isteğinizi beklemek yerine, uygun bir zaman aralığı oluşur oluşmaz yeni Codex veya Claude oturumu başlatır.
+starts-a-new-codex-or-claude-session-as-soon-as-a-window-is-avail = İlk isteğinizi beklemek yerine, uygun bir zaman aralığı oluşur oluşmaz yeni Codex, Claude veya Antigravity (Gemini) oturumu başlatır.
 
 # src/ui/settings_window/onboarding.rs
 collect-usage-data = Kullanım verilerini topla
@@ -2767,8 +2767,17 @@ taskbar-show-labels = Etiketleri göster
 taskbar-show-labels-description = Değerlerin yanında 5sa ve 7g gibi kısa adlar.
 taskbar-show-values = Yüzdeleri göster
 taskbar-show-values-description = Araç üzerindeki kota yüzdeleri.
+taskbar-show-account-count = Kullanılabilir hesapları göster
+taskbar-show-account-count-description = Bir grupta hâlâ kotası kalan hesap sayısı (örneğin, 2/3).
 taskbar-show-pace = Kullanım hızını göster
 taskbar-show-pace-description = Dengeli tüketimde kullanımın şu anda nerede olacağını gösteren bir işaret.
+taskbar-show-pace-percentage = Kullanım hızını yüzde olarak göster
+taskbar-show-pace-percentage-description = Gerçekleşen kota kullanımıyla sabit hızda beklenen kullanım arasındaki farkı gösterir.
+taskbar-color-pace = Kullanım hızı göstergesini renklendir
+taskbar-color-pace-description = Kota açığı kırmızıyla, yedek kota ise yeşille gösterilir.
+taskbar-pace-sign = Kullanım farkının işareti
+taskbar-pace-sign-deficit = Açık için +
+taskbar-pace-sign-reserve = Yedek için +
 taskbar-all-accounts = Tüm hesapları birleştir
 taskbar-all-accounts-description = Bu sağlayıcının etkin tüm hesaplarının toplamını gösterir: ortalama kalan ve kaçında hâlâ kota olduğu. Açılır pencere her hesabı listeler.
 taskbar-all-accounts-title = { $provider } · tüm hesaplar
@@ -3126,3 +3135,106 @@ freebuff-runtime-description = Freebuff hesab?n?z?n g?nl?k saatlerini ve c?zdan 
 freebuff-sign-in-rejected = Freebuff oturumunuzu reddetti. Freebuff?ta yeniden oturum a??n.
 freebuff-keychain-unavailable = Freebuff jetonu sistemin kimlik bilgisi deposundan okunamadı.
 freebuff-quota-unavailable = Freebuff bu hesap için kota bildirmedi.
+
+muse-cli-folder = Muse Code CLI klasörü
+muse-cli-folder-description = muse başlatıcısını içeren klasör. Otomatik bulmak için boş bırakın.
+muse-sign-in-found = Bu cihazda bir Muse Code oturumu bulundu.
+muse-sign-in-required = Muse Code'a giriş yapmak için `muse login` komutunu çalıştırın.
+muse-runtime-description = Muse Code planınızı, 5 saatlik ve haftalık kullanımınızı ve token geçmişinizi Muse Code CLI oturumunuzdan okur.
+muse-sign-in-rejected = Muse Code oturumunuzu reddetti. `muse login` komutunu yeniden çalıştırın.
+muse-device-login-required = Muse Code bir cihaz oturumu gerektiriyor. `muse login` komutunu yeniden çalıştırın.
+muse-keychain-unavailable = Muse Code token'ı sistem kimlik bilgisi deposundan okunamadı.
+muse-payment-required = Muse Code bir ödeme yöntemi gerektiriyor. Faturalandırmayı dev.meta.ai adresinde tamamlayın.
+muse-no-subscription = Bu oturum için etkin bir Muse Code aboneliği yok.
+
+add-activation-provider-in-providers-first = Önce Sağlayıcılar bölümüne Codex, Claude veya Antigravity ekleyin.
+quota-pool = Kota havuzu
+both = Her ikisi
+provider-pool-label = { $provider } · { $pool }
+automatic-activation-pool = Otomatik etkinleştirme · { $pool }
+
+quota-history = Kota geçmişi
+quota-history-reset = Sıfırlama algılandı
+quota-history-before = Önce { $value }
+quota-history-since = { $when } itibarıyla değişmedi
+quota-history-gap = Ölçüm yok
+quota-zoom-in = Yakınlaştır
+quota-zoom-out = Uzaklaştır
+quota-zoom-help = Fare tekerleğiyle yakınlaştırın veya uzaklaştırın. Kaydırmak için sürükleyin. Yakınlaştırmayı açıp kapatmak için çift tıklayın.
+quota-history-summary = Ortalama kullanım %{ $average } · { $total } dönemin { $hits } tanesinde sınıra ulaşıldı
+quota-history-summary-left = Ortalama kalan%{ $average } · { $total } dönemin { $hits } tanesinde sınıra ulaşıldı
+
+taskbar-hover = Widget
+taskbar-hover-description = Ana sayfada, sağlayıcı sekmesinde ve görev çubuğu widget’ının üzerine geldiğinizde gösterilecek kartları seçin.
+
+account-group = Hesap grubu
+group-overview = Genel bakış
+account-group-hint = Bu sağlayıcıdaki seçili hesapların limitlerini birleştirin.
+create-account-group = Grup oluştur
+account-group-required = Grup adını girin ve en az bir kullanılabilir hesap seçin.
+account-group-exists = Bu sağlayıcıda aynı adla bir grup zaten var.
+disband-account-group = Grubu dağıt
+disband-account-group-confirm = "{$name}" grubu kaldırılacak. {$count} hesabın tamamı ayarları ve kullanım geçmişiyle birlikte tek tek kullanılabilir kalacak. Bu gruba bağlı widget’lar devre dışı bırakılacak.
+account-group-disbanded = "{$name}" grubu dağıtıldı
+account-group-shared = Paylaşılan (varsayılan)
+account-group-standalone = Bağımsız
+show-group-on-home = Grup özetini Ana sayfada göster
+show-group-on-home-hint = Bu gruptaki tüm hesapların birleşik limitlerini Ana sekmede gösterir.
+combine-group-in-usage = Kullanımda grubu birleştir
+combine-group-in-usage-hint = Ana sayfadaki Kullanım bileşeninde ve Kullanım sekmesinde bu gruptaki hesapları tek bir girişte toplar.
+show-account-individually-on-home = Bu hesabı Ana sayfada ayrı göster
+show-account-individually-on-home-hint = Grup özetinin yanında veya yerine bu hesap için Ana sayfada ayrı bir kart ekler.
+
+home-widgets = Ana sayfa widget'ları
+home-widgets-hint = Eklemek için widget'ları Ana sayfaya sürükleyin veya kaldırmak için buraya geri sürükleyin.
+home-widgets-hint-wayland = Ana sayfaya eklemek için bir widget'a tıklayın veya kaldırmak için Ana sayfadaki × düğmesine tıklayın.
+home-widget-added = Eklendi
+home-widget-remove = Ana sayfadan kaldır
+home-widget-drop-to-add = Ana sayfaya eklemek için buraya bırakın
+home-widget-drop-to-remove = Ana sayfadan kaldırmak için buraya bırakın
+home-widget-sample = Örnek
+home-empty-title = Ana sayfa boş
+home-empty-hint = Etkin sağlayıcılarınızdan widget eklemek için Ana sayfayı düzenleyin.
+
+# src/providers/registry.rs (beta providers)
+beta = Beta
+beta-provider-tooltip = Minibar'a yeni eklendi ve henüz çok hesapla test edilmedi. Yanlış görünen her şeyi GitHub'da bildirin.
+premium-requests = Premium istekler
+chat = Sohbet
+mcp-tools = MCP
+edit-predictions = Düzenleme tahminleri
+github-token = GitHub belirteci
+minibar-forgets-the-saved-token-of-name-copilot = Minibar, { $v0 } için kaydedilen belirteci unutur. Düzenleyicinizdeki Copilot oturumuyla çalışmaya devam eder.
+minibar-forgets-the-saved-key-of-name = Minibar, { $v0 } için kaydedilen anahtarı unutur.
+api-key-from-the-environment = Ortamdan alınan API anahtarı
+copilot-editor-sign-in = Düzenleyicinizdeki Copilot oturumu
+zed-sign-in = Zed düzenleyici oturumu
+copilot-provider-description = Copilot premium istek ve sohbet kotalarını düzenleyicinizdeki Copilot oturumundan veya bir GitHub belirtecinden okur.
+zai-provider-description = Bir API anahtarıyla Z.ai GLM Coding Plan'ın 5 saatlik, haftalık ve MCP kotalarını okur.
+kimi-provider-description = Bir Kimi Code API anahtarıyla Kimi Code'un 5 saatlik, haftalık ve aylık kotalarını okur.
+deepseek-provider-description = Bir API anahtarıyla DeepSeek API bakiyesini okur.
+zed-provider-description = Zed düzenleme tahminlerini ve planını Zed düzenleyici oturumundan okur.
+needs-a-copilot-sign-in-or-a-github-token = Copilot oturumu veya GitHub belirteci gerekir
+needs-a-github-token = GitHub belirteci gerekir
+sign-in-to-zed-first = Önce Zed'de oturum açın
+using-the-zed-editor-sign-in = Zed düzenleyici oturumu kullanılıyor
+using-the-copilot-sign-in-from-your-editor = Düzenleyicinizdeki Copilot oturumu kullanılıyor
+using-an-api-key-from-the-environment = Ortamdaki bir API anahtarı kullanılıyor
+optional-only-needed-without-a-copilot-sign-in-in-your-editor = İsteğe bağlı. Yalnızca düzenleyicinizde Copilot oturumu yoksa gerekir.
+add-the-api-key-of-the-account-to-track-or-set-env = İzlenecek hesabın API anahtarını ekleyin veya Minibar'ı başlatmadan önce { $env } değişkenini ayarlayın.
+found-a-copilot-sign-in-on-this-pc = Bu bilgisayarda bir Copilot oturumu bulundu.
+not-found-sign-in-to-copilot-in-your-editor-or-add-a-token-later = Bulunamadı. Düzenleyicinizde Copilot'ta oturum açın veya daha sonra bir GitHub belirteci ekleyin.
+found-an-api-key = Bir API anahtarı bulundu.
+add-its-api-key-in-providers-after-setup = Kurulumdan sonra API anahtarını Sağlayıcılar bölümünde ekleyin.
+found-a-zed-sign-in-on-this-pc = Bu bilgisayarda bir Zed oturumu bulundu.
+not-found-sign-in-to-zed-before-enabling-it = Bulunamadı. Etkinleştirmeden önce Zed'de oturum açın.
+daily-requests = Günlük istekler
+tokens-per-minute = Token / dk
+groq-provider-description = Bir API anahtarıyla GroqCloud'dan modele özel günlük istek ve dakikalık token hız sınırı başlıklarını okur (her yenilemede 1 istek kullanır).
+groq-model = Model
+groq-model-description = Hız sınırı başlıkları sorgulanacak model. llama-3.1-8b-instant için boş bırakın.
+github-cli-sign-in = GitHub CLI oturumu
+using-github-cli-sign-in = GitHub CLI oturumu kullanılıyor
+kimi-code-cli-sign-in = Kimi Code CLI oturumu
+using-kimi-code-cli-sign-in = Kimi Code CLI oturumu kullanılıyor
+optional-only-needed-without-kimi-cli-or-env = İsteğe bağlı. Yalnızca Kimi Code CLI oturumu veya KIMI_CODE_API_KEY yoksa gereklidir.

@@ -623,7 +623,7 @@ start-a-5-hour-session-at-a-set-time = 지정한 시각에 5시간 세션을 시
 time = 시간
 
 # src/ui/settings_window/activation.rs
-turn-on-codex-or-claude-in-providers-first-with-a-config-folder-l = 먼저 구성 폴더 로그인을 통해 Providers에서 Codex 또는 Claude를 켜세요.
+turn-on-codex-or-claude-in-providers-first-with-a-config-folder-l = 먼저 공급자에서 Codex, Claude 또는 Antigravity를 켜세요.
 
 # src/ui/settings_window/activation.rs
 no-quiet-periods-yet = 아직 자동 시작 중지 시간이 없습니다.
@@ -1259,7 +1259,7 @@ setup-could-not-be-saved = 설정을 저장할 수 없습니다.
 detected = 감지됨
 
 # src/ui/settings_window/onboarding.rs
-starts-a-new-codex-or-claude-session-as-soon-as-a-window-is-avail = 첫 요청을 기다리지 않고 한도 기간이 열리면 바로 새 Codex 또는 Claude 세션을 시작합니다.
+starts-a-new-codex-or-claude-session-as-soon-as-a-window-is-avail = 첫 요청을 기다리지 않고 한도 기간이 열리면 바로 새 Codex, Claude 또는 Antigravity (Gemini) 세션을 시작합니다.
 
 # src/ui/settings_window/onboarding.rs
 collect-usage-data = 사용 데이터 수집
@@ -2767,8 +2767,17 @@ taskbar-show-labels = 라벨 표시
 taskbar-show-labels-description = 값 옆에 5h 및 7d와 같은 짧은 이름.
 taskbar-show-values = 백분율 표시
 taskbar-show-values-description = 위젯의 할당량 백분율입니다.
+taskbar-show-account-count = 사용 가능한 계정 수 표시
+taskbar-show-account-count-description = 그룹에서 아직 할당량이 남아 있는 계정 수(예: 2/3).
 taskbar-show-pace = 사용 속도 표시
 taskbar-show-pace-description = 한도를 일정한 속도로 사용할 경우 현재 시점의 예상 사용량을 표시합니다.
+taskbar-show-pace-percentage = 사용 속도를 백분율로 표시
+taskbar-show-pace-percentage-description = 할당량을 일정한 속도로 사용할 때의 예상 사용량과 실제 사용량의 차이를 표시합니다.
+taskbar-color-pace = 사용 속도를 색상으로 구분
+taskbar-color-pace-description = 빨간색은 적자를, 초록색은 여유를 나타냅니다.
+taskbar-pace-sign = 사용 속도 부호
+taskbar-pace-sign-deficit = 적자일 때 +
+taskbar-pace-sign-reserve = 여유가 있을 때 +
 taskbar-all-accounts = 모든 계정 합치기
 taskbar-all-accounts-description = 이 공급자의 활성화된 모든 계정의 합계를 표시합니다. 평균 잔여량과 아직 할당량이 남은 계정 수입니다. 팝업에는 각 계정이 표시됩니다.
 taskbar-all-accounts-title = { $provider } · 모든 계정
@@ -3120,9 +3129,112 @@ freebuff-daily-hours = 일일 시간
 freebuff-wallet = 지갑
 freebuff-cli-folder = Freebuff CLI 폴더
 freebuff-cli-folder-description = Freebuff 실행 파일이 있는 폴더입니다. 비워 두면 자동으로 찾습니다.
-freebuff-sign-in-found = ? ???? Freebuff ??? ??? ?????.
-freebuff-sign-in-required = Freebuff? ?? ??????.
-freebuff-runtime-description = Freebuff ??? ?? ?? ??? ?? ??? ????.
-freebuff-sign-in-rejected = Freebuff? ??? ??? ??????. Freebuff?? ?? ??????.
+freebuff-sign-in-found = 이 기기에서 Freebuff 로그인을 찾았습니다.
+freebuff-sign-in-required = Freebuff를 열고 로그인하세요.
+freebuff-runtime-description = Freebuff 계정에서 일일 시간과 지갑 잔액을 읽습니다.
+freebuff-sign-in-rejected = Freebuff가 로그인을 거부했습니다. Freebuff에서 다시 로그인하세요.
 freebuff-keychain-unavailable = 시스템 자격 증명 저장소에서 Freebuff 토큰을 읽을 수 없습니다.
 freebuff-quota-unavailable = Freebuff에서 이 계정의 한도를 반환하지 않았습니다.
+
+muse-cli-folder = Muse Code CLI 폴더
+muse-cli-folder-description = muse 실행 파일이 있는 폴더입니다. 비워 두면 자동으로 찾습니다.
+muse-sign-in-found = 이 기기에서 Muse Code 로그인을 찾았습니다.
+muse-sign-in-required = `muse login`을 실행해 Muse Code에 로그인하세요.
+muse-runtime-description = Muse Code CLI 로그인에서 Muse Code 요금제, 5시간 및 주간 사용량, 토큰 기록을 읽습니다.
+muse-sign-in-rejected = Muse Code가 로그인을 거부했습니다. `muse login`을 다시 실행하세요.
+muse-device-login-required = Muse Code는 기기 로그인이 필요합니다. `muse login`을 다시 실행하세요.
+muse-keychain-unavailable = 시스템 자격 증명 저장소에서 Muse Code 토큰을 읽을 수 없습니다.
+muse-payment-required = Muse Code에 결제 수단이 필요합니다. dev.meta.ai에서 결제 설정을 완료하세요.
+muse-no-subscription = 이 로그인에 활성화된 Muse Code 구독이 없습니다.
+
+add-activation-provider-in-providers-first = 먼저 공급자에서 Codex, Claude 또는 Antigravity를 추가하세요.
+quota-pool = 할당량 풀
+both = 둘 다
+provider-pool-label = { $provider } · { $pool }
+automatic-activation-pool = 자동 활성화 · { $pool }
+
+quota-history = 한도 기록
+quota-history-reset = 초기화 감지
+quota-history-before = 초기화 전 { $value }
+quota-history-since = { $when } 이후 변동 없음
+quota-history-gap = 측정값 없음
+quota-zoom-in = 확대
+quota-zoom-out = 축소
+quota-zoom-help = 마우스 휠로 확대하거나 축소합니다. 드래그하여 이동하고 두 번 클릭하여 확대를 전환합니다.
+quota-history-summary = 평균 사용률 { $average }% · { $total }개 기간 중 { $hits }회 한도 도달
+quota-history-summary-left = 평균 잔여량 { $average }% · { $total }개 기간 중 { $hits }회 한도 도달
+
+taskbar-hover = 위젯
+taskbar-hover-description = 홈, 공급자 탭, 작업 표시줄 위젯에 마우스를 올렸을 때 표시할 카드를 선택하세요.
+
+account-group = 계정 그룹
+group-overview = 개요
+account-group-hint = 이 공급자에서 선택한 계정의 한도를 합산합니다.
+create-account-group = 그룹 만들기
+account-group-required = 그룹 이름을 입력하고 사용 가능한 계정을 하나 이상 선택하세요.
+account-group-exists = 이 공급자에 같은 이름의 그룹이 이미 있습니다.
+disband-account-group = 그룹 해체
+disband-account-group-confirm = "{$name}" 그룹이 삭제됩니다. {$count}개의 계정은 설정과 사용 기록을 유지한 채 개별적으로 계속 사용할 수 있습니다. 이 그룹에 연결된 위젯은 비활성화됩니다.
+account-group-disbanded = "{$name}" 그룹을 해체했습니다
+account-group-shared = 공유 (기본값)
+account-group-standalone = 개별
+show-group-on-home = 홈에 그룹 개요 표시
+show-group-on-home-hint = 이 그룹의 모든 계정의 합산 한도를 홈 탭에 표시합니다.
+combine-group-in-usage = 사용량에서 그룹 합치기
+combine-group-in-usage-hint = 홈의 사용량 위젯과 사용량 탭에서 이 그룹의 계정을 하나의 항목으로 합산합니다.
+show-account-individually-on-home = 이 계정을 홈에 별도로 표시
+show-account-individually-on-home-hint = 그룹 개요와 함께 또는 대신 홈에 이 계정의 개별 카드를 추가합니다.
+
+home-widgets = 홈 위젯
+home-widgets-hint = 위젯을 홈으로 끌어다 놓아 추가하거나, 여기로 다시 끌어다 놓아 제거하세요.
+home-widgets-hint-wayland = 위젯을 클릭해 홈에 추가하거나 홈에서 ×를 클릭해 제거하세요.
+home-widget-added = 추가됨
+home-widget-remove = 홈에서 제거
+home-widget-drop-to-add = 여기에 놓아 홈에 추가
+home-widget-drop-to-remove = 여기에 놓아 홈에서 제거
+home-widget-sample = 예시
+home-empty-title = 홈이 비어 있습니다
+home-empty-hint = 홈 편집을 열어 활성화된 공급자의 위젯을 추가하세요.
+
+# src/providers/registry.rs (beta providers)
+beta = 베타
+beta-provider-tooltip = Minibar에 새로 추가되어 아직 많은 계정으로 테스트되지 않았습니다. 이상한 점이 있으면 GitHub에 알려 주세요.
+premium-requests = 프리미엄 요청
+chat = 채팅
+mcp-tools = MCP
+edit-predictions = 편집 예측
+github-token = GitHub 토큰
+minibar-forgets-the-saved-token-of-name-copilot = Minibar가 { $v0 }의 저장된 토큰을 삭제합니다. 편집기의 Copilot 로그인으로 계속 작동합니다.
+minibar-forgets-the-saved-key-of-name = Minibar가 { $v0 }의 저장된 키를 삭제합니다.
+api-key-from-the-environment = 환경 변수의 API 키
+copilot-editor-sign-in = 편집기의 Copilot 로그인
+zed-sign-in = Zed 편집기 로그인
+copilot-provider-description = 편집기의 Copilot 로그인 또는 GitHub 토큰으로 Copilot 프리미엄 요청 및 채팅 할당량을 읽습니다.
+zai-provider-description = API 키로 Z.ai GLM Coding Plan의 5시간, 주간 및 MCP 할당량을 읽습니다.
+kimi-provider-description = Kimi Code API 키로 Kimi Code의 5시간, 주간 및 월간 할당량을 읽습니다.
+deepseek-provider-description = API 키로 DeepSeek API 잔액을 읽습니다.
+zed-provider-description = Zed 편집기 로그인으로 Zed 편집 예측과 요금제를 읽습니다.
+needs-a-copilot-sign-in-or-a-github-token = Copilot 로그인 또는 GitHub 토큰이 필요합니다
+needs-a-github-token = GitHub 토큰이 필요합니다
+sign-in-to-zed-first = 먼저 Zed에 로그인하세요
+using-the-zed-editor-sign-in = Zed 편집기 로그인 사용 중
+using-the-copilot-sign-in-from-your-editor = 편집기의 Copilot 로그인 사용 중
+using-an-api-key-from-the-environment = 환경 변수의 API 키 사용 중
+optional-only-needed-without-a-copilot-sign-in-in-your-editor = 선택 사항. 편집기에 Copilot 로그인이 없을 때만 필요합니다.
+add-the-api-key-of-the-account-to-track-or-set-env = 추적할 계정의 API 키를 추가하거나 Minibar를 시작하기 전에 { $env }를 설정하세요.
+found-a-copilot-sign-in-on-this-pc = 이 PC에서 Copilot 로그인을 찾았습니다.
+not-found-sign-in-to-copilot-in-your-editor-or-add-a-token-later = 찾을 수 없습니다. 편집기에서 Copilot에 로그인하거나 나중에 GitHub 토큰을 추가하세요.
+found-an-api-key = API 키를 찾았습니다.
+add-its-api-key-in-providers-after-setup = 설정 후 제공자에서 API 키를 추가하세요.
+found-a-zed-sign-in-on-this-pc = 이 PC에서 Zed 로그인을 찾았습니다.
+not-found-sign-in-to-zed-before-enabling-it = 찾을 수 없습니다. 사용하기 전에 Zed에 로그인하세요.
+daily-requests = 일일 요청
+tokens-per-minute = 토큰 / 분
+groq-provider-description = API 키로 GroqCloud에서 모델별 일일 요청 및 분당 토큰 속도 제한 헤더를 읽습니다(새로고침마다 요청 1회 사용).
+groq-model = 모델
+groq-model-description = 속도 제한 헤더를 조회할 모델입니다. 비워 두면 llama-3.1-8b-instant를 사용합니다.
+github-cli-sign-in = GitHub CLI 로그인
+using-github-cli-sign-in = GitHub CLI 로그인 사용 중
+kimi-code-cli-sign-in = Kimi Code CLI 로그인
+using-kimi-code-cli-sign-in = Kimi Code CLI 로그인 사용 중
+optional-only-needed-without-kimi-cli-or-env = 선택 사항. Kimi Code CLI 로그인이나 KIMI_CODE_API_KEY가 없을 때만 필요합니다.

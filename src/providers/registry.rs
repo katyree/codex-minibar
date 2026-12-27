@@ -26,12 +26,23 @@ pub enum ProviderKind {
     /// Tencent's agentic IDE/CLI. Local usage only: no quota windows exist.
     WorkBuddy,
     Junie,
-    Muse,
+    /// The muse.ai personal agent, connected through Chrome or a saved session.
+    #[serde(rename = "muse-ai")]
+    MuseAi,
     Freebuff,
+    /// Meta's Muse Code CLI.
+    Muse,
+    Copilot,
+    Zai,
+    Kimi,
+    #[serde(rename = "deepseek")]
+    DeepSeek,
+    Zed,
+    Groq,
 }
 
 impl ProviderKind {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 21] = [
         Self::Codex,
         Self::Claude,
         Self::Cursor,
@@ -44,8 +55,15 @@ impl ProviderKind {
         Self::CommandCode,
         Self::WorkBuddy,
         Self::Junie,
-        Self::Muse,
+        Self::MuseAi,
         Self::Freebuff,
+        Self::Muse,
+        Self::Copilot,
+        Self::Zai,
+        Self::Kimi,
+        Self::DeepSeek,
+        Self::Zed,
+        Self::Groq,
     ];
 
     pub const fn id(self) -> &'static str {
@@ -79,11 +97,96 @@ pub const CLAUDE_CLOUD_SESSION_CREDITS_LIMIT_ID: &str = "iguana_necktie";
 
 /// Provider-independent identity for a quota window exposed to popup, tray,
 /// settings, and future provider surfaces.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MetricSource {
     Primary,
     Secondary,
     Additional(&'static str),
+}
+
+impl MetricSource {
+    pub fn window(self, limits: &RateLimits) -> Option<&LimitWindow> {
+        match self {
+            Self::Primary => Some(&limits.primary),
+            Self::Secondary => Some(&limits.secondary),
+            Self::Additional(id) => limits.additional_window(id),
+        }
+    }
+}
+
+/// Model family behind a provider's grouped quota lanes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum LimitGroupKind {
+    Gemini,
+    ClaudeAndGpt,
+}
+
+/// Pairs a session quota window with the weekly allowance that backs it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LimitGroupDescriptor {
+    pub id: &'static str,
+    pub family: Option<LimitGroupKind>,
+    pub session: Option<MetricSource>,
+    pub weekly: Option<MetricSource>,
+    pub activation_pool: Option<crate::settings::ActivationPool>,
+}
+
+impl LimitGroupDescriptor {
+    const fn standard(activation_pool: Option<crate::settings::ActivationPool>) -> Self {
+        Self {
+            id: "default",
+            family: None,
+            session: Some(MetricSource::Primary),
+            weekly: Some(MetricSource::Secondary),
+            activation_pool,
+        }
+    }
+
+    const fn session_only() -> Self {
+        Self {
+            id: "default",
+            family: None,
+            session: Some(MetricSource::Primary),
+            weekly: None,
+            activation_pool: None,
+        }
+    }
+
+    const fn weekly_only() -> Self {
+        Self {
+            id: "default",
+            family: None,
+            session: None,
+            weekly: Some(MetricSource::Secondary),
+            activation_pool: None,
+        }
+    }
+
+    pub fn contains(self, source: MetricSource) -> bool {
+        self.session == Some(source) || self.weekly == Some(source)
+    }
+
+    pub fn default_title(&self) -> Option<&'static str> {
+        match self.family {
+            Some(LimitGroupKind::Gemini) => Some("Gemini"),
+            Some(LimitGroupKind::ClaudeAndGpt) => Some("Claude + GPT"),
+            None => None,
+        }
+    }
+
+    pub fn title<'a>(&self, limits: &'a RateLimits) -> Option<&'a str> {
+        let fallback = self.default_title()?;
+        let reported = match self.family? {
+            LimitGroupKind::Gemini => limits.limit_name.as_deref(),
+            LimitGroupKind::ClaudeAndGpt => limits.secondary_limit_name.as_deref(),
+        };
+        Some(
+            reported
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .unwrap_or(fallback),
+        )
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -266,6 +369,9 @@ pub struct ProviderDescriptor {
     /// Whether the provider exposes a real operation that starts a fresh
     /// session limit window.
     pub supports_activation: bool,
+    /// Whether the provider also exposes an independent secondary 5-hour pool
+    /// (such as Antigravity's Claude + GPT session alongside Gemini).
+    pub supports_secondary_activation: bool,
     /// Whether the provider contributes date-scoped token history to Usage Stats.
     pub include_in_total_spend: bool,
     /// Whether more than one instance can be configured. Only drivers with an
@@ -295,6 +401,11 @@ pub struct ProviderDescriptor {
     pub metrics: &'static [MetricDescriptor],
     /// Ordered metrics used by onboarding and the provider preset.
     pub default_tray_metrics: &'static [&'static str],
+    /// Quota groups pairing each session window with its backing weekly allowance.
+    pub limit_groups: &'static [LimitGroupDescriptor],
+    /// New or untested drivers, labeled Beta in Settings until confirmed
+    /// against real accounts.
+    pub beta: bool,
 }
 
 const CODEX_METRICS: &[MetricDescriptor] = &[
@@ -452,6 +563,111 @@ const COMMAND_CODE_METRICS: &[MetricDescriptor] = &[
     ),
 ];
 
+const MUSE_METRICS: &[MetricDescriptor] = &[
+    MetricDescriptor::new(
+        "muse.session",
+        "5h session",
+        "msg-5h-session",
+        MetricSource::Primary,
+    ),
+    MetricDescriptor::new("muse.weekly", "Weekly", "weekly", MetricSource::Secondary),
+];
+
+const COPILOT_METRICS: &[MetricDescriptor] = &[
+    MetricDescriptor::new(
+        "copilot.premium",
+        "Premium requests",
+        "premium-requests",
+        MetricSource::Primary,
+    ),
+    MetricDescriptor::new("copilot.chat", "Chat", "chat", MetricSource::Secondary),
+];
+
+const ZAI_METRICS: &[MetricDescriptor] = &[
+    MetricDescriptor::new(
+        "zai.session",
+        "5h session",
+        "msg-5h-session",
+        MetricSource::Primary,
+    ),
+    MetricDescriptor::new("zai.weekly", "Weekly", "weekly", MetricSource::Secondary),
+    MetricDescriptor::new(
+        "zai.mcp",
+        "MCP",
+        "mcp-tools",
+        MetricSource::Additional(crate::providers::zai::MCP_LIMIT_ID),
+    ),
+];
+
+const KIMI_METRICS: &[MetricDescriptor] = &[
+    MetricDescriptor::new(
+        "kimi.session",
+        "5h session",
+        "msg-5h-session",
+        MetricSource::Primary,
+    ),
+    MetricDescriptor::new("kimi.weekly", "Weekly", "weekly", MetricSource::Secondary),
+    MetricDescriptor::new(
+        "kimi.monthly",
+        "Monthly",
+        "monthly",
+        MetricSource::Additional(crate::providers::kimi::MONTHLY_LIMIT_ID),
+    ),
+];
+
+const ZED_METRICS: &[MetricDescriptor] = &[MetricDescriptor::new(
+    "zed.predictions",
+    "Edit predictions",
+    "edit-predictions",
+    MetricSource::Primary,
+)];
+
+const GROQ_METRICS: &[MetricDescriptor] = &[
+    MetricDescriptor::new(
+        "groq.requests",
+        "Daily requests",
+        "daily-requests",
+        MetricSource::Primary,
+    ),
+    MetricDescriptor::new(
+        "groq.tokens",
+        "Tokens / min",
+        "tokens-per-minute",
+        MetricSource::Secondary,
+    ),
+];
+
+// Independent monthly lanes: exhausting chat must not suppress premium requests.
+const COPILOT_LIMIT_GROUPS: &[LimitGroupDescriptor] = &[
+    LimitGroupDescriptor::session_only(),
+    LimitGroupDescriptor::weekly_only(),
+];
+
+// Independent daily request and per-minute token lanes.
+const GROQ_LIMIT_GROUPS: &[LimitGroupDescriptor] = &[
+    LimitGroupDescriptor::session_only(),
+    LimitGroupDescriptor::weekly_only(),
+];
+
+const ANTIGRAVITY_LIMIT_GROUPS: &[LimitGroupDescriptor] = &[
+    LimitGroupDescriptor {
+        id: "gemini",
+        family: Some(LimitGroupKind::Gemini),
+        session: Some(MetricSource::Primary),
+        weekly: Some(MetricSource::Additional(ANTIGRAVITY_GEMINI_WEEKLY_LIMIT_ID)),
+        activation_pool: Some(crate::settings::ActivationPool::Primary),
+    },
+    LimitGroupDescriptor {
+        id: "third-party",
+        family: Some(LimitGroupKind::ClaudeAndGpt),
+        session: Some(MetricSource::Secondary),
+        weekly: Some(MetricSource::Additional(
+            ANTIGRAVITY_THIRD_PARTY_WEEKLY_LIMIT_ID,
+        )),
+        activation_pool: Some(crate::settings::ActivationPool::Secondary),
+    },
+];
+
 const WHITE: Rgb = (255, 255, 255);
 
 const JUNIE_METRICS: &[MetricDescriptor] = &[MetricDescriptor::new(
@@ -460,7 +676,7 @@ const JUNIE_METRICS: &[MetricDescriptor] = &[MetricDescriptor::new(
     "junie-ai-credits",
     MetricSource::Secondary,
 )];
-const MUSE_METRICS: &[MetricDescriptor] = &[MetricDescriptor::new(
+const MUSE_AI_METRICS: &[MetricDescriptor] = &[MetricDescriptor::new(
     "muse-ai.weekly",
     "Weekly",
     "weekly",
@@ -482,6 +698,7 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
         spend_rgb: ThemedRgb::same((128, 159, 255)),
         series_rgb: ThemedRgb::same((128, 159, 255)),
         supports_activation: true,
+        supports_secondary_activation: false,
         include_in_total_spend: true,
         supports_multiple_instances: true,
         config_folder: true,
@@ -505,6 +722,10 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
         }),
         metrics: CODEX_METRICS,
         default_tray_metrics: &["codex.session", "codex.weekly"],
+        limit_groups: &[LimitGroupDescriptor::standard(Some(
+            crate::settings::ActivationPool::Primary,
+        ))],
+        beta: false,
     },
     ProviderDescriptor {
         kind: ProviderKind::Claude,
@@ -516,6 +737,7 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
         spend_rgb: ThemedRgb::same((217, 119, 87)),
         series_rgb: ThemedRgb::same((217, 119, 87)),
         supports_activation: true,
+        supports_secondary_activation: false,
         include_in_total_spend: true,
         supports_multiple_instances: true,
         config_folder: true,
@@ -538,6 +760,10 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
         }),
         metrics: CLAUDE_METRICS,
         default_tray_metrics: &["claude.session", "claude.weekly"],
+        limit_groups: &[LimitGroupDescriptor::standard(Some(
+            crate::settings::ActivationPool::Primary,
+        ))],
+        beta: false,
     },
     ProviderDescriptor {
         kind: ProviderKind::Cursor,
@@ -558,6 +784,7 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
             dark: WHITE,
         },
         supports_activation: false,
+        supports_secondary_activation: false,
         include_in_total_spend: true,
         supports_multiple_instances: false,
         config_folder: false,
@@ -579,6 +806,8 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
         }),
         metrics: CURSOR_METRICS,
         default_tray_metrics: &["cursor.auto", "cursor.api"],
+        limit_groups: &[LimitGroupDescriptor::weekly_only()],
+        beta: false,
     },
     ProviderDescriptor {
         kind: ProviderKind::OpenCodeZen,
@@ -599,6 +828,7 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
             dark: (210, 210, 210),
         },
         supports_activation: false,
+        supports_secondary_activation: false,
         include_in_total_spend: true,
         supports_multiple_instances: true,
         config_folder: false,
@@ -616,6 +846,8 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
         status_page: None,
         metrics: OPENCODE_ZEN_METRICS,
         default_tray_metrics: &[],
+        limit_groups: &[],
+        beta: true,
     },
     ProviderDescriptor {
         kind: ProviderKind::OpenCodeGo,
@@ -636,6 +868,7 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
             dark: (210, 210, 210),
         },
         supports_activation: false,
+        supports_secondary_activation: false,
         include_in_total_spend: true,
         supports_multiple_instances: true,
         config_folder: false,
@@ -657,6 +890,8 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
             "opencode-go.weekly",
             "opencode-go.monthly",
         ],
+        limit_groups: &[LimitGroupDescriptor::standard(None)],
+        beta: true,
     },
     ProviderDescriptor {
         kind: ProviderKind::OpenRouter,
@@ -671,6 +906,7 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
         spend_rgb: ThemedRgb::same((200, 255, 0)),
         series_rgb: ThemedRgb::same((200, 255, 0)),
         supports_activation: false,
+        supports_secondary_activation: false,
         include_in_total_spend: true,
         supports_multiple_instances: true,
         config_folder: false,
@@ -689,6 +925,8 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
         status_page: None,
         metrics: OPENROUTER_METRICS,
         default_tray_metrics: &["openrouter.limit"],
+        limit_groups: &[LimitGroupDescriptor::session_only()],
+        beta: false,
     },
     ProviderDescriptor {
         kind: ProviderKind::Antigravity,
@@ -702,7 +940,8 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
         },
         spend_rgb: ThemedRgb::same((66, 133, 244)),
         series_rgb: ThemedRgb::same((66, 133, 244)),
-        supports_activation: false,
+        supports_activation: true,
+        supports_secondary_activation: true,
         include_in_total_spend: true,
         supports_multiple_instances: true,
         config_folder: true,
@@ -720,6 +959,8 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
         status_page: None,
         metrics: ANTIGRAVITY_METRICS,
         default_tray_metrics: &["antigravity.gemini", "antigravity.thirdParty"],
+        limit_groups: ANTIGRAVITY_LIMIT_GROUPS,
+        beta: false,
     },
     ProviderDescriptor {
         kind: ProviderKind::Grok,
@@ -737,6 +978,7 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
         },
         series_rgb: ThemedRgb::same((92, 92, 92)),
         supports_activation: false,
+        supports_secondary_activation: false,
         include_in_total_spend: false,
         supports_multiple_instances: false,
         config_folder: false,
@@ -754,6 +996,8 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
         status_page: None,
         metrics: GROK_METRICS,
         default_tray_metrics: &["grok.credits"],
+        limit_groups: &[LimitGroupDescriptor::session_only()],
+        beta: false,
     },
     ProviderDescriptor {
         kind: ProviderKind::Kiro,
@@ -768,6 +1012,7 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
         spend_rgb: ThemedRgb::same((151, 125, 255)),
         series_rgb: ThemedRgb::same((151, 125, 255)),
         supports_activation: false,
+        supports_secondary_activation: false,
         include_in_total_spend: false,
         supports_multiple_instances: false,
         config_folder: false,
@@ -785,6 +1030,8 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
         status_page: None,
         metrics: KIRO_METRICS,
         default_tray_metrics: &["kiro.additional.credits"],
+        limit_groups: &[LimitGroupDescriptor::weekly_only()],
+        beta: false,
     },
     ProviderDescriptor {
         kind: ProviderKind::CommandCode,
@@ -802,6 +1049,7 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
         },
         series_rgb: ThemedRgb::same((92, 92, 92)),
         supports_activation: false,
+        supports_secondary_activation: false,
         include_in_total_spend: true,
         supports_multiple_instances: false,
         config_folder: false,
@@ -819,6 +1067,8 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
         status_page: None,
         metrics: COMMAND_CODE_METRICS,
         default_tray_metrics: &["command-code.session", "command-code.weekly"],
+        limit_groups: &[LimitGroupDescriptor::standard(None)],
+        beta: false,
     },
     ProviderDescriptor {
         kind: ProviderKind::WorkBuddy,
@@ -839,6 +1089,7 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
             dark: (77, 124, 254),
         },
         supports_activation: false,
+        supports_secondary_activation: false,
         include_in_total_spend: true,
         supports_multiple_instances: false,
         config_folder: false,
@@ -856,6 +1107,8 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
         status_page: None,
         metrics: &[],
         default_tray_metrics: &[],
+        limit_groups: &[],
+        beta: false,
     },
     ProviderDescriptor {
         kind: ProviderKind::Junie,
@@ -870,6 +1123,7 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
         spend_rgb: ThemedRgb::same((109, 232, 133)),
         series_rgb: ThemedRgb::same((109, 232, 133)),
         supports_activation: false,
+        supports_secondary_activation: false,
         include_in_total_spend: false,
         supports_multiple_instances: false,
         config_folder: false,
@@ -887,9 +1141,11 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
         status_page: None,
         metrics: JUNIE_METRICS,
         default_tray_metrics: &["junie.credits"],
+        limit_groups: &[LimitGroupDescriptor::weekly_only()],
+        beta: false,
     },
     ProviderDescriptor {
-        kind: ProviderKind::Muse,
+        kind: ProviderKind::MuseAi,
         id: "muse-ai",
         display_name: "Muse",
         icon: "muse-ai",
@@ -901,6 +1157,7 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
         spend_rgb: ThemedRgb::same((83, 141, 240)),
         series_rgb: ThemedRgb::same((83, 141, 240)),
         supports_activation: false,
+        supports_secondary_activation: false,
         include_in_total_spend: false,
         supports_multiple_instances: false,
         config_folder: false,
@@ -916,8 +1173,10 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
         activation_state_file: "activation-muse-ai.toml",
         pricing_prefixes: &[],
         status_page: None,
-        metrics: MUSE_METRICS,
+        metrics: MUSE_AI_METRICS,
         default_tray_metrics: &["muse-ai.weekly"],
+        limit_groups: &[LimitGroupDescriptor::weekly_only()],
+        beta: false,
     },
     ProviderDescriptor {
         kind: ProviderKind::Freebuff,
@@ -932,6 +1191,7 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
         spend_rgb: ThemedRgb::same((96, 96, 96)),
         series_rgb: ThemedRgb::same((96, 96, 96)),
         supports_activation: false,
+        supports_secondary_activation: false,
         include_in_total_spend: false,
         supports_multiple_instances: false,
         config_folder: false,
@@ -954,6 +1214,254 @@ pub const PROVIDERS: &[ProviderDescriptor] = &[
             MetricSource::Primary,
         )],
         default_tray_metrics: &["freebuff.daily"],
+        limit_groups: &[LimitGroupDescriptor::session_only()],
+        beta: false,
+    },
+    ProviderDescriptor {
+        kind: ProviderKind::Muse,
+        id: "muse",
+        display_name: "Muse Code",
+        icon: "muse",
+        brand_rgb: (0, 100, 224),
+        icon_rgb: ThemedRgb {
+            light: (0, 100, 224),
+            dark: (64, 150, 255),
+        },
+        spend_rgb: ThemedRgb::same((0, 130, 251)),
+        series_rgb: ThemedRgb::same((0, 130, 251)),
+        supports_activation: false,
+        supports_secondary_activation: false,
+        include_in_total_spend: true,
+        supports_multiple_instances: false,
+        config_folder: false,
+        banked_resets: BankedResets::Unsupported,
+        credits: Credits::Unsupported,
+        usage_stats: UsageStats::Local,
+        usage_value: UsageValue::EstimatedTokens,
+        spending_strips: false,
+        balance_only: false,
+        monthly_only: false,
+        limit_titles: LimitTitles::STANDARD,
+        // The subscription endpoint is the CLI's own key mint; poll it gently.
+        default_refresh_seconds: 300,
+        activation_state_file: "activation-muse.toml",
+        pricing_prefixes: &[],
+        status_page: None,
+        metrics: MUSE_METRICS,
+        default_tray_metrics: &["muse.session", "muse.weekly"],
+        limit_groups: &[LimitGroupDescriptor::standard(None)],
+        beta: false,
+    },
+    ProviderDescriptor {
+        kind: ProviderKind::Copilot,
+        id: "copilot",
+        display_name: "Copilot",
+        icon: "copilot",
+        brand_rgb: (139, 148, 158),
+        icon_rgb: ThemedRgb {
+            light: (51, 51, 51),
+            dark: WHITE,
+        },
+        spend_rgb: ThemedRgb {
+            light: (51, 51, 51),
+            dark: WHITE,
+        },
+        series_rgb: ThemedRgb::same((139, 148, 158)),
+        supports_activation: false,
+        supports_secondary_activation: false,
+        include_in_total_spend: false,
+        supports_multiple_instances: true,
+        config_folder: false,
+        banked_resets: BankedResets::Unsupported,
+        credits: Credits::Unsupported,
+        usage_stats: UsageStats::Unsupported,
+        usage_value: UsageValue::EstimatedTokens,
+        spending_strips: false,
+        balance_only: false,
+        monthly_only: false,
+        limit_titles: LimitTitles::all("premium-requests", "premium-requests", "chat"),
+        default_refresh_seconds: 60,
+        activation_state_file: "activation-copilot.toml",
+        pricing_prefixes: &[],
+        status_page: None,
+        metrics: COPILOT_METRICS,
+        default_tray_metrics: &["copilot.premium"],
+        limit_groups: COPILOT_LIMIT_GROUPS,
+        beta: true,
+    },
+    ProviderDescriptor {
+        kind: ProviderKind::Zai,
+        id: "zai",
+        display_name: "Z.ai",
+        icon: "zai",
+        brand_rgb: (92, 92, 92),
+        icon_rgb: ThemedRgb {
+            light: (51, 51, 51),
+            dark: WHITE,
+        },
+        spend_rgb: ThemedRgb {
+            light: (51, 51, 51),
+            dark: WHITE,
+        },
+        series_rgb: ThemedRgb::same((92, 92, 92)),
+        supports_activation: false,
+        supports_secondary_activation: false,
+        include_in_total_spend: false,
+        supports_multiple_instances: true,
+        config_folder: false,
+        banked_resets: BankedResets::Unsupported,
+        credits: Credits::AsReported,
+        usage_stats: UsageStats::Unsupported,
+        usage_value: UsageValue::EstimatedTokens,
+        spending_strips: false,
+        balance_only: false,
+        monthly_only: false,
+        limit_titles: LimitTitles::STANDARD,
+        default_refresh_seconds: 60,
+        activation_state_file: "activation-zai.toml",
+        pricing_prefixes: &[],
+        status_page: None,
+        metrics: ZAI_METRICS,
+        default_tray_metrics: &["zai.session", "zai.weekly"],
+        limit_groups: &[LimitGroupDescriptor::standard(None)],
+        beta: true,
+    },
+    ProviderDescriptor {
+        kind: ProviderKind::Kimi,
+        id: "kimi",
+        display_name: "Kimi",
+        icon: "kimi",
+        brand_rgb: (92, 92, 92),
+        icon_rgb: ThemedRgb {
+            light: (51, 51, 51),
+            dark: WHITE,
+        },
+        spend_rgb: ThemedRgb {
+            light: (51, 51, 51),
+            dark: WHITE,
+        },
+        series_rgb: ThemedRgb::same((92, 92, 92)),
+        supports_activation: false,
+        supports_secondary_activation: false,
+        include_in_total_spend: false,
+        supports_multiple_instances: true,
+        config_folder: false,
+        banked_resets: BankedResets::Unsupported,
+        credits: Credits::Unsupported,
+        usage_stats: UsageStats::Unsupported,
+        usage_value: UsageValue::EstimatedTokens,
+        spending_strips: false,
+        balance_only: false,
+        monthly_only: false,
+        limit_titles: LimitTitles::STANDARD,
+        default_refresh_seconds: 60,
+        activation_state_file: "activation-kimi.toml",
+        pricing_prefixes: &[],
+        status_page: None,
+        metrics: KIMI_METRICS,
+        default_tray_metrics: &["kimi.session", "kimi.weekly"],
+        limit_groups: &[LimitGroupDescriptor::standard(None)],
+        beta: true,
+    },
+    ProviderDescriptor {
+        kind: ProviderKind::DeepSeek,
+        id: "deepseek",
+        display_name: "DeepSeek",
+        icon: "deepseek",
+        brand_rgb: (77, 107, 254),
+        icon_rgb: ThemedRgb::same((77, 107, 254)),
+        spend_rgb: ThemedRgb::same((77, 107, 254)),
+        series_rgb: ThemedRgb::same((77, 107, 254)),
+        supports_activation: false,
+        supports_secondary_activation: false,
+        include_in_total_spend: false,
+        supports_multiple_instances: true,
+        config_folder: false,
+        banked_resets: BankedResets::Unsupported,
+        credits: Credits::AsReported,
+        usage_stats: UsageStats::Unsupported,
+        usage_value: UsageValue::EstimatedTokens,
+        spending_strips: false,
+        balance_only: false,
+        monthly_only: false,
+        limit_titles: LimitTitles::STANDARD,
+        default_refresh_seconds: 60,
+        activation_state_file: "activation-deepseek.toml",
+        pricing_prefixes: &[],
+        status_page: None,
+        metrics: &[],
+        default_tray_metrics: &[],
+        limit_groups: &[],
+        beta: true,
+    },
+    ProviderDescriptor {
+        kind: ProviderKind::Zed,
+        id: "zed",
+        display_name: "Zed",
+        icon: "zed",
+        brand_rgb: (8, 76, 207),
+        icon_rgb: ThemedRgb {
+            light: (8, 76, 207),
+            dark: (90, 150, 255),
+        },
+        spend_rgb: ThemedRgb::same((8, 76, 207)),
+        series_rgb: ThemedRgb::same((8, 76, 207)),
+        supports_activation: false,
+        supports_secondary_activation: false,
+        include_in_total_spend: false,
+        supports_multiple_instances: false,
+        config_folder: false,
+        banked_resets: BankedResets::Unsupported,
+        credits: Credits::Unsupported,
+        usage_stats: UsageStats::Unsupported,
+        usage_value: UsageValue::EstimatedTokens,
+        spending_strips: false,
+        balance_only: false,
+        monthly_only: false,
+        limit_titles: LimitTitles::single("edit-predictions"),
+        default_refresh_seconds: 60,
+        activation_state_file: "activation-zed.toml",
+        pricing_prefixes: &[],
+        status_page: None,
+        metrics: ZED_METRICS,
+        default_tray_metrics: &["zed.predictions"],
+        limit_groups: &[LimitGroupDescriptor::session_only()],
+        beta: true,
+    },
+    ProviderDescriptor {
+        kind: ProviderKind::Groq,
+        id: "groq",
+        display_name: "Groq",
+        icon: "groq",
+        brand_rgb: (245, 80, 54),
+        icon_rgb: ThemedRgb {
+            light: (217, 62, 38),
+            dark: (245, 80, 54),
+        },
+        spend_rgb: ThemedRgb::same((245, 80, 54)),
+        series_rgb: ThemedRgb::same((245, 80, 54)),
+        supports_activation: false,
+        supports_secondary_activation: false,
+        include_in_total_spend: false,
+        supports_multiple_instances: true,
+        config_folder: false,
+        banked_resets: BankedResets::Unsupported,
+        credits: Credits::Unsupported,
+        usage_stats: UsageStats::Unsupported,
+        usage_value: UsageValue::EstimatedTokens,
+        spending_strips: false,
+        balance_only: false,
+        monthly_only: false,
+        limit_titles: LimitTitles::all("daily-requests", "daily-requests", "tokens-per-minute"),
+        // Reading headers uses one completion request; poll gently by default.
+        default_refresh_seconds: 30 * 60,
+        activation_state_file: "activation-groq.toml",
+        pricing_prefixes: &[],
+        status_page: None,
+        metrics: GROQ_METRICS,
+        default_tray_metrics: &["groq.requests"],
+        limit_groups: GROQ_LIMIT_GROUPS,
+        beta: true,
     },
 ];
 
@@ -985,6 +1493,62 @@ pub fn metric(provider: ProviderKind, id: &str) -> Option<&'static MetricDescrip
         .metrics
         .iter()
         .find(|metric| metric.id == id)
+}
+
+pub fn limit_groups(provider: ProviderKind) -> &'static [LimitGroupDescriptor] {
+    descriptor(provider).limit_groups
+}
+
+pub fn limit_group_for_source(
+    provider: ProviderKind,
+    source: MetricSource,
+) -> Option<&'static LimitGroupDescriptor> {
+    limit_groups(provider)
+        .iter()
+        .find(|group| group.contains(source))
+}
+
+/// The weekly quota window that gates `metric_id` when `metric_id` is a
+/// session metric backed by a weekly allowance. Returns `None` for weekly or
+/// standalone metrics, non-family free plans (which have a single monthly
+/// quota rather than a 5h/weekly pair), and Codex sessions currently served
+/// by Luna Reserve.
+pub fn backing_weekly_window<'a>(
+    provider: ProviderKind,
+    limits: &'a RateLimits,
+    metric_id: &str,
+) -> Option<&'a LimitWindow> {
+    if luna_reserve_override(provider, limits, metric_id).is_some() {
+        return None;
+    }
+    let metric = metric(provider, metric_id)?;
+    let group = limit_group_for_source(provider, metric.source)?;
+    if group.session != Some(metric.source) {
+        return None;
+    }
+    if group.family.is_none() && limits.is_free_plan() {
+        return None;
+    }
+    group.weekly?.window(limits)
+}
+
+pub fn limit_group_for_pool(
+    provider: ProviderKind,
+    pool: crate::settings::ActivationPool,
+) -> Option<&'static LimitGroupDescriptor> {
+    limit_groups(provider)
+        .iter()
+        .find(|group| group.activation_pool == Some(pool))
+}
+
+pub fn metric_for_source(
+    provider: ProviderKind,
+    source: MetricSource,
+) -> Option<&'static MetricDescriptor> {
+    descriptor(provider)
+        .metrics
+        .iter()
+        .find(|metric| metric.source == source)
 }
 
 pub fn provider_for_metric(id: &str) -> Option<ProviderKind> {
@@ -1021,6 +1585,10 @@ pub fn credits_label(provider: ProviderKind) -> &'static str {
     })
 }
 
+pub fn history_brick_id(provider: ProviderKind) -> String {
+    format!("{}.quota-history", descriptor(provider).id)
+}
+
 pub fn usage_brick_id(provider: ProviderKind) -> String {
     format!("{}.usage", descriptor(provider).id)
 }
@@ -1051,6 +1619,9 @@ pub fn catalog_brick_ids(provider: ProviderKind) -> Vec<String> {
     if descriptor.credits != Credits::Unsupported {
         ids.push(credits_brick_id(provider));
     }
+    if crate::quota::history::supported(provider) {
+        ids.push(history_brick_id(provider));
+    }
     if descriptor.usage_stats.is_supported() {
         ids.push(usage_brick_id(provider));
     }
@@ -1071,6 +1642,9 @@ pub fn brick_label(provider: ProviderKind, brick_id: &str) -> String {
     }
     if brick_id == credits_brick_id(provider) {
         return credits_label(provider).into();
+    }
+    if brick_id == history_brick_id(provider) {
+        return crate::i18n::tr("quota-history").into();
     }
     if brick_id == usage_brick_id(provider) {
         return crate::i18n::tr("usage-stats-7b9e1a").into();
@@ -1217,10 +1791,14 @@ pub fn metric_label(provider: ProviderKind, limits: &RateLimits, id: &str) -> St
 pub fn additional_label(limit: &AdditionalLimit) -> String {
     if limit.id == crate::quota::limits::GPT_RESERVE_LIMIT_ID {
         crate::i18n::tr("luna-reserve").into()
+    } else if limit.id == OPENCODE_GO_MONTHLY_LIMIT_ID {
+        crate::i18n::tr("monthly").into()
     } else if limit.id == ANTIGRAVITY_GEMINI_WEEKLY_LIMIT_ID {
         crate::i18n::tr("gemini-weekly").into()
     } else if limit.id == ANTIGRAVITY_THIRD_PARTY_WEEKLY_LIMIT_ID {
         crate::i18n::tr("claude-gpt-weekly").into()
+    } else if limit.id == crate::providers::zai::MCP_LIMIT_ID {
+        crate::i18n::tr("mcp-tools").into()
     } else {
         limit.title.clone()
     }
@@ -1382,6 +1960,24 @@ mod tests {
     #[test]
     fn registry_covers_every_provider_exactly_once_and_ids_round_trip() {
         assert_eq!(PROVIDERS.len(), ProviderKind::ALL.len());
+        let beta: Vec<_> = PROVIDERS
+            .iter()
+            .filter(|provider| provider.beta)
+            .map(|provider| provider.kind)
+            .collect();
+        assert_eq!(
+            beta,
+            [
+                ProviderKind::OpenCodeZen,
+                ProviderKind::OpenCodeGo,
+                ProviderKind::Copilot,
+                ProviderKind::Zai,
+                ProviderKind::Kimi,
+                ProviderKind::DeepSeek,
+                ProviderKind::Zed,
+                ProviderKind::Groq,
+            ]
+        );
         for (index, provider) in ProviderKind::ALL.into_iter().enumerate() {
             assert_eq!(provider as usize, index);
             assert_eq!(PROVIDERS[index].kind, provider);
@@ -1560,5 +2156,213 @@ mod tests {
         assert!(
             resolve_metric(ProviderKind::Claude, &RateLimits::default(), &configured).is_none()
         );
+    }
+
+    #[test]
+    fn limit_groups_reference_declared_metrics_and_unique_sources() {
+        use crate::settings::ActivationPool;
+        use std::collections::HashSet;
+
+        for provider in PROVIDERS {
+            let mut sources = HashSet::new();
+            let mut pools = HashSet::new();
+            for group in provider.limit_groups {
+                for source in [group.session, group.weekly].into_iter().flatten() {
+                    assert!(
+                        metric_for_source(provider.kind, source).is_some(),
+                        "{:?} group {} references undeclared metric {source:?}",
+                        provider.kind,
+                        group.id
+                    );
+                    assert!(
+                        sources.insert(source),
+                        "{:?} group {} duplicates metric {source:?}",
+                        provider.kind,
+                        group.id
+                    );
+                }
+                if let Some(pool) = group.activation_pool {
+                    assert!(
+                        group.session.is_some(),
+                        "{:?} group {} has activation pool {pool:?} without a session metric",
+                        provider.kind,
+                        group.id
+                    );
+                    assert!(
+                        pools.insert(pool),
+                        "{:?} group {} duplicates activation pool {pool:?}",
+                        provider.kind,
+                        group.id
+                    );
+                }
+            }
+            if provider.supports_activation {
+                assert!(
+                    limit_group_for_pool(provider.kind, ActivationPool::Primary).is_some(),
+                    "{:?} supports activation without a primary pool group",
+                    provider.kind
+                );
+            }
+            if provider.supports_secondary_activation {
+                assert!(
+                    limit_group_for_pool(provider.kind, ActivationPool::Secondary).is_some(),
+                    "{:?} supports secondary activation without a secondary pool group",
+                    provider.kind
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn backing_weekly_window_maps_session_metrics_to_their_gating_weekly_window() {
+        let antigravity_limits = RateLimits {
+            plan_type: Some("Free".into()),
+            additional_limits: vec![
+                crate::quota::limits::AdditionalLimit {
+                    id: ANTIGRAVITY_GEMINI_WEEKLY_LIMIT_ID.into(),
+                    title: "Gemini weekly".into(),
+                    window: LimitWindow {
+                        used_percent: Some(100),
+                        ..Default::default()
+                    },
+                },
+                crate::quota::limits::AdditionalLimit {
+                    id: ANTIGRAVITY_THIRD_PARTY_WEEKLY_LIMIT_ID.into(),
+                    title: "Claude + GPT weekly".into(),
+                    window: LimitWindow {
+                        used_percent: Some(40),
+                        ..Default::default()
+                    },
+                },
+            ],
+            ..Default::default()
+        };
+        assert_eq!(
+            backing_weekly_window(
+                ProviderKind::Antigravity,
+                &antigravity_limits,
+                "antigravity.gemini"
+            )
+            .and_then(|window| window.used_percent),
+            Some(100)
+        );
+        assert_eq!(
+            backing_weekly_window(
+                ProviderKind::Antigravity,
+                &antigravity_limits,
+                "antigravity.thirdParty"
+            )
+            .and_then(|window| window.used_percent),
+            Some(40)
+        );
+        assert!(
+            backing_weekly_window(
+                ProviderKind::Antigravity,
+                &antigravity_limits,
+                "antigravity.geminiWeekly"
+            )
+            .is_none()
+        );
+        assert!(
+            backing_weekly_window(
+                ProviderKind::Antigravity,
+                &antigravity_limits,
+                "antigravity.thirdPartyWeekly"
+            )
+            .is_none()
+        );
+
+        let codex_limits = RateLimits {
+            secondary: LimitWindow {
+                used_percent: Some(100),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        assert!(std::ptr::eq(
+            backing_weekly_window(ProviderKind::Codex, &codex_limits, "codex.session").unwrap(),
+            &codex_limits.secondary
+        ));
+        assert!(
+            backing_weekly_window(ProviderKind::Codex, &codex_limits, "codex.weekly").is_none()
+        );
+        assert!(
+            backing_weekly_window(ProviderKind::Codex, &codex_limits, "codex.lunaReserve")
+                .is_none()
+        );
+
+        let codex_luna = RateLimits {
+            additional_limits: vec![crate::quota::limits::AdditionalLimit {
+                id: crate::quota::limits::GPT_RESERVE_LIMIT_ID.into(),
+                title: crate::quota::limits::LUNA_RESERVE_TITLE.into(),
+                window: LimitWindow {
+                    used_percent: Some(15),
+                    ..Default::default()
+                },
+            }],
+            ..codex_limits.clone()
+        };
+        assert!(backing_weekly_window(ProviderKind::Codex, &codex_luna, "codex.session").is_none());
+
+        let codex_free = RateLimits {
+            plan_type: Some("free".into()),
+            ..codex_limits
+        };
+        assert!(backing_weekly_window(ProviderKind::Codex, &codex_free, "codex.session").is_none());
+
+        let claude_limits = RateLimits {
+            secondary: LimitWindow {
+                used_percent: Some(80),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        assert!(std::ptr::eq(
+            backing_weekly_window(ProviderKind::Claude, &claude_limits, "claude.session").unwrap(),
+            &claude_limits.secondary
+        ));
+        assert!(
+            backing_weekly_window(ProviderKind::Claude, &claude_limits, "claude.weekly").is_none()
+        );
+
+        let go_limits = RateLimits {
+            secondary: LimitWindow {
+                used_percent: Some(55),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        assert!(std::ptr::eq(
+            backing_weekly_window(ProviderKind::OpenCodeGo, &go_limits, "opencode-go.session")
+                .unwrap(),
+            &go_limits.secondary
+        ));
+        assert!(
+            backing_weekly_window(ProviderKind::OpenCodeGo, &go_limits, "opencode-go.weekly")
+                .is_none()
+        );
+        assert!(
+            backing_weekly_window(ProviderKind::OpenCodeGo, &go_limits, "opencode-go.monthly")
+                .is_none()
+        );
+
+        let empty = RateLimits::default();
+        for (kind, metric_id) in [
+            (ProviderKind::Cursor, "cursor.auto"),
+            (ProviderKind::Kiro, "kiro.additional.credits"),
+            (ProviderKind::OpenRouter, "openrouter.limit"),
+            (ProviderKind::Grok, "grok.credits"),
+            (ProviderKind::Freebuff, "freebuff.daily"),
+            (ProviderKind::Copilot, "copilot.premium"),
+            (ProviderKind::Copilot, "copilot.chat"),
+            (ProviderKind::Groq, "groq.requests"),
+            (ProviderKind::Groq, "groq.tokens"),
+            (ProviderKind::Zed, "zed.predictions"),
+        ] {
+            assert!(
+                backing_weekly_window(kind, &empty, metric_id).is_none(),
+                "{kind:?} {metric_id}"
+            );
+        }
     }
 }

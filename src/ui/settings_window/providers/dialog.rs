@@ -25,6 +25,11 @@ const FIELD_BADGE: &str = "dlg-badge";
 pub(crate) enum ProviderDialogKind {
     /// "+ Add provider": driver, name, badge and color.
     AddInstance,
+    AccountGroup {
+        driver: ProviderKind,
+        members: Vec<ProviderId>,
+        confirm_disband: bool,
+    },
     /// Delete an instance and everything Minibar stored for it.
     DeleteInstance {
         provider: ProviderId,
@@ -132,6 +137,31 @@ impl ProviderDialog {
         }
     }
 
+    pub(super) fn account_group(
+        instance: &ProviderInstance,
+        instances: &[ProviderInstance],
+    ) -> Self {
+        let members = if let Some(group) = instance.group_name() {
+            instances
+                .iter()
+                .filter(|candidate| {
+                    candidate.driver == instance.driver && candidate.group_name() == Some(group)
+                })
+                .map(ProviderInstance::provider_id)
+                .collect()
+        } else {
+            vec![instance.provider_id()]
+        };
+        Self::with_name(
+            ProviderDialogKind::AccountGroup {
+                driver: instance.driver,
+                members,
+                confirm_disband: false,
+            },
+            instance.group_name().unwrap_or_default().to_owned(),
+        )
+    }
+
     /// The "Add provider" dialog with no driver chosen yet.
     pub(crate) fn add_instance() -> Self {
         Self::new(ProviderDialogKind::AddInstance)
@@ -208,8 +238,16 @@ fn driver_card(
     .selected(selected);
     if blocked.is_some() {
         card = card.trailing(kit::chip(k, crate::i18n::tr("added")));
-    } else if let Some(on_click) = on_click {
-        card = card.on_click(on_click);
+    } else {
+        if crate::providers::registry::descriptor(driver).beta {
+            card = card.trailing(kit::beta_chip(
+                k,
+                format!("dlg-driver-beta-{}", driver.id()),
+            ));
+        }
+        if let Some(on_click) = on_click {
+            card = card.on_click(on_click);
+        }
     }
     let card = card.render(k).when(blocked.is_some(), |el| el.opacity(0.5));
     let card = match blocked {
@@ -292,6 +330,148 @@ fn claude_instructions(k: &Kit, method: ProfileCredentialMethod) -> Vec<AnyEleme
             ),
         ],
     }
+}
+
+/// Apply one draft to the current snapshot. Never merge two groups by
+/// accident or move an account that joined another group while editing.
+fn save_account_group(
+    settings: &mut Settings,
+    driver: ProviderKind,
+    original: &str,
+    name: &str,
+    members: &[ProviderId],
+) -> Result<(), &'static str> {
+    let name = name.trim();
+    if name.is_empty()
+        || members.is_empty()
+        || members.iter().any(|id| {
+            settings.instance(*id).is_none_or(|i| {
+                i.driver != driver || i.group_name().is_some_and(|group| group != original)
+            })
+        })
+    {
+        return Err(crate::i18n::tr("account-group-required"));
+    }
+    if original != name
+        && settings
+            .instances
+            .iter()
+            .any(|i| i.driver == driver && i.group_name() == Some(name))
+    {
+        return Err(crate::i18n::tr("account-group-exists"));
+    }
+    for instance in settings.instances.iter_mut().filter(|i| i.driver == driver) {
+        if members.contains(&instance.provider_id()) {
+            instance.account_group = name.to_owned();
+            instance.standalone = false;
+        } else if instance.group_name() == Some(original) {
+            instance.account_group.clear();
+            instance.standalone = false;
+        }
+    }
+    if !original.is_empty() && name != original {
+        let old_home = crate::settings::HomeWidgetId::group(driver, Some(original));
+        let new_home = crate::settings::HomeWidgetId::group(driver, Some(name));
+        if let Some(show) = settings.group_show_on_home.remove(old_home.id()) {
+            settings.group_show_on_home.insert(new_home.0.clone(), show);
+        }
+        if let Some(combine) = settings.group_combine_in_usage.remove(old_home.id()) {
+            settings
+                .group_combine_in_usage
+                .insert(new_home.0.clone(), combine);
+        }
+        if let Some(bricks) = settings.popup_visibility.groups.remove(old_home.id()) {
+            settings.popup_visibility.groups.insert(new_home.0, bricks);
+        }
+        for widget in settings
+            .taskbar
+            .widgets
+            .iter_mut()
+            .chain(&mut settings.command_palette.widgets)
+        {
+            if let Some((kind, group)) = &mut widget.account_group
+                && *kind == driver
+                && group == original
+            {
+                *group = name.to_owned();
+            }
+            for indicator in &mut widget.indicators {
+                if let Some((kind, group)) = &mut indicator.account_group
+                    && *kind == driver
+                    && group == original
+                {
+                    *group = name.to_owned();
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Remove a named group without deleting any of its accounts, and disable any
+/// widgets bound to that group instead of silently switching their source.
+fn disband_account_group(settings: &mut Settings, driver: ProviderKind, name: &str) -> usize {
+    let name = name.trim();
+    if name.is_empty() {
+        return 0;
+    }
+    let mut released = 0;
+    for instance in settings.instances.iter_mut().filter(|i| i.driver == driver) {
+        if instance.group_name() == Some(name) {
+            instance.account_group.clear();
+            instance.standalone = false;
+            released += 1;
+        }
+    }
+    let fallback_id = settings
+        .instances
+        .iter()
+        .find(|i| i.driver == driver)
+        .map(|i| i.id.clone());
+    let instance_ids = settings
+        .instances
+        .iter()
+        .map(|i| i.id.clone())
+        .collect::<Vec<_>>();
+    let home_key = crate::settings::HomeWidgetId::group(driver, Some(name));
+    settings.group_show_on_home.remove(home_key.id());
+    settings.group_combine_in_usage.remove(home_key.id());
+    settings.popup_visibility.groups.remove(home_key.id());
+    for widget in settings
+        .taskbar
+        .widgets
+        .iter_mut()
+        .chain(&mut settings.command_palette.widgets)
+    {
+        let mut disbanded = false;
+        if widget
+            .account_group
+            .as_ref()
+            .is_some_and(|(kind, group)| *kind == driver && group == name)
+        {
+            widget.account_group = None;
+            disbanded = true;
+        }
+        for indicator in &mut widget.indicators {
+            if indicator
+                .account_group
+                .as_ref()
+                .is_some_and(|(kind, group)| *kind == driver && group == name)
+            {
+                indicator.account_group = None;
+                if !instance_ids.iter().any(|id| id == &indicator.provider_id)
+                    && let Some(fallback) = &fallback_id
+                {
+                    indicator.provider_id = fallback.clone();
+                }
+                disbanded = true;
+            }
+        }
+        if disbanded {
+            widget.enabled = false;
+        }
+    }
+    released
 }
 
 struct DialogOutcome {
@@ -422,6 +602,149 @@ impl SettingsWindow {
         let mut first_input: Option<&'static str> = None;
         let mut wide = false;
         let (title, primary) = match &dialog.kind {
+            ProviderDialogKind::AccountGroup {
+                driver,
+                members,
+                confirm_disband,
+            } => {
+                let creating = dialog.initial_name.is_empty();
+                if *confirm_disband && !creating {
+                    let count = instances
+                        .iter()
+                        .filter(|i| {
+                            i.driver == *driver
+                                && i.group_name() == Some(dialog.initial_name.as_str())
+                        })
+                        .count();
+                    fields.push(kit::appear(
+                        k,
+                        "account-group-disband-confirm",
+                        kit::caption(
+                            k,
+                            crate::i18n::format(
+                                "disband-account-group-confirm",
+                                &[
+                                    ("name", dialog.initial_name.clone()),
+                                    ("count", count.to_string()),
+                                ],
+                            ),
+                        ),
+                    ));
+                    (
+                        format!(
+                            "{} · {}",
+                            driver.display_name(),
+                            crate::i18n::tr("disband-account-group")
+                        ),
+                        crate::i18n::tr("disband-account-group"),
+                    )
+                } else {
+                    let mut editor =
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(14.0))
+                            .child(self.dialog_input(
+                                k,
+                                FIELD_NAME,
+                                crate::i18n::tr("name"),
+                                crate::i18n::tr("e-g-personal"),
+                                &dialog.initial_name,
+                                false,
+                                None,
+                                window,
+                                cx,
+                            ));
+                    first_input = Some(FIELD_NAME);
+                    let mut list = div().flex().flex_col().flex_none().gap(px(10.));
+                    for account in instances.iter().filter(|i| i.driver == *driver) {
+                        let id = account.provider_id();
+                        let other = account
+                            .group_name()
+                            .filter(|name| *name != dialog.initial_name);
+                        let mut label = account.display_name();
+                        if let Some(group) = other {
+                            label.push_str(&format!(" · {group}"));
+                        }
+                        if !account.enabled {
+                            label.push_str(&format!(" · {}", crate::i18n::tr("off")));
+                        }
+                        list = list.child(kit::checkbox(
+                            k,
+                            format!("group-member-{}", id.id()),
+                            members.contains(&id),
+                            other.is_some(),
+                            Some(label.into()),
+                            Self::h(cx, move |this, checked: bool, _, cx| {
+                                if let Some(ProviderDialog {
+                                    kind: ProviderDialogKind::AccountGroup { members, .. },
+                                    error,
+                                    ..
+                                }) = this.provider_dialog.as_mut()
+                                {
+                                    members.retain(|member| *member != id);
+                                    if checked {
+                                        members.push(id);
+                                    }
+                                    *error = None;
+                                    cx.notify();
+                                }
+                            }),
+                        ));
+                    }
+                    editor = editor.child(list);
+                    if !creating {
+                        editor = editor.child(
+                            div()
+                                .flex()
+                                .pt(px(10.0))
+                                .border_t_1()
+                                .border_color(k.theme.divider)
+                                .child(
+                                    Button::new(
+                                        "group-disband",
+                                        crate::i18n::tr("disband-account-group"),
+                                    )
+                                    .danger()
+                                    .ghost()
+                                    .with_icon("trash-fill")
+                                    .on_click(Self::h(cx, |this, (), _, cx| {
+                                        if let Some(dialog) = this.provider_dialog.as_mut() {
+                                            if let ProviderDialogKind::AccountGroup {
+                                                confirm_disband,
+                                                ..
+                                            } = &mut dialog.kind
+                                            {
+                                                *confirm_disband = true;
+                                            }
+                                            dialog.error = None;
+                                        }
+                                        cx.notify();
+                                    }))
+                                    .render(k),
+                                ),
+                        );
+                    }
+                    fields.push(kit::appear(
+                        k,
+                        "account-group-editor",
+                        editor.into_any_element(),
+                    ));
+                    let title = if creating {
+                        crate::i18n::tr("create-account-group")
+                    } else {
+                        crate::i18n::tr("account-group")
+                    };
+                    (
+                        format!("{} · {title}", driver.display_name()),
+                        if creating {
+                            crate::i18n::tr("create-account-group")
+                        } else {
+                            crate::i18n::tr("save")
+                        },
+                    )
+                }
+            }
             ProviderDialogKind::AddInstance => {
                 wide = true;
                 fields.push(kit::caption(
@@ -848,11 +1171,17 @@ impl SettingsWindow {
                     k,
                     crate::i18n::format("for", &[("v0", (instance_name(provider)).to_string())]),
                 ));
+                let (label, placeholder) = match provider.kind() {
+                    ProviderKind::Copilot => (crate::i18n::tr("github-token"), "gho_…"),
+                    ProviderKind::Groq => (crate::i18n::tr("api-key"), "gsk_…"),
+                    ProviderKind::Zai | ProviderKind::Kimi => (crate::i18n::tr("api-key"), ""),
+                    _ => (crate::i18n::tr("api-key"), "sk-…"),
+                };
                 fields.push(self.dialog_input(
                     k,
                     FIELD_KEY,
-                    crate::i18n::tr("api-key"),
-                    "sk-…",
+                    label,
+                    placeholder,
                     "",
                     true,
                     Some(crate::i18n::tr(if cfg!(windows) {
@@ -908,7 +1237,15 @@ impl SettingsWindow {
                 fields.push(kit::caption(
                     k,
                     crate::i18n::format(
-                        "minibar-forgets-the-saved-key-of-it-keeps-working-with-opencode",
+                        match provider.kind() {
+                            ProviderKind::OpenCodeZen | ProviderKind::OpenCodeGo => {
+                                "minibar-forgets-the-saved-key-of-it-keeps-working-with-opencode"
+                            }
+                            ProviderKind::Copilot if provider.is_primary() => {
+                                "minibar-forgets-the-saved-token-of-name-copilot"
+                            }
+                            _ => "minibar-forgets-the-saved-key-of-name",
+                        },
                         &[("v0", (instance_name(provider)).to_string())],
                     ),
                 ));
@@ -936,7 +1273,10 @@ impl SettingsWindow {
         body.extend(fields);
         let destructive = matches!(
             dialog.kind,
-            ProviderDialogKind::DeleteInstance { .. }
+            ProviderDialogKind::AccountGroup {
+                confirm_disband: true,
+                ..
+            } | ProviderDialogKind::DeleteInstance { .. }
                 | ProviderDialogKind::RemoveOpenRouterApiKey { .. }
                 | ProviderDialogKind::RemoveOpenRouterManagementKey { .. }
                 | ProviderDialogKind::RemoveOpenCodeKey { .. }
@@ -967,9 +1307,16 @@ impl SettingsWindow {
         let login_pending = dialog.checking && dialog.is_sign_in();
         let detailing =
             dialog.kind == ProviderDialogKind::AddInstance && dialog.add_step == AddStep::Details;
+        let confirming_disband = matches!(
+            dialog.kind,
+            ProviderDialogKind::AccountGroup {
+                confirm_disband: true,
+                ..
+            }
+        );
         let cancel = Button::new(
             "dlg-cancel",
-            if detailing {
+            if detailing || confirming_disband {
                 crate::i18n::tr("back")
             } else {
                 crate::i18n::tr("cancel")
@@ -980,6 +1327,18 @@ impl SettingsWindow {
         .on_click(Self::h(cx, move |this, (), _, cx| {
             if detailing {
                 this.set_add_step(AddStep::Provider, cx);
+            } else if confirming_disband {
+                if let Some(dialog) = this.provider_dialog.as_mut() {
+                    if let ProviderDialogKind::AccountGroup {
+                        confirm_disband, ..
+                    } = &mut dialog.kind
+                    {
+                        *confirm_disband = false;
+                    }
+                    dialog.error = None;
+                    dialog.focused = false;
+                }
+                cx.notify();
             } else {
                 this.dismiss_provider_dialog(cx);
             }
@@ -1096,6 +1455,42 @@ impl SettingsWindow {
             |account_id: &str| find_account_instance(&instances, account_id).is_some();
 
         match dialog.kind.clone() {
+            ProviderDialogKind::AccountGroup {
+                driver,
+                members,
+                confirm_disband,
+            } => {
+                if confirm_disband && !dialog.initial_name.is_empty() {
+                    let group_name = dialog.initial_name.clone();
+                    self.edit(cx, |settings| {
+                        disband_account_group(settings, driver, &group_name);
+                    });
+                    self.finish_dialog(
+                        DialogOutcome {
+                            notice: crate::i18n::format(
+                                "account-group-disbanded",
+                                &[("name", group_name)],
+                            ),
+                        },
+                        cx,
+                    );
+                } else {
+                    let mut result = Ok(());
+                    self.edit(cx, |settings| {
+                        result = save_account_group(
+                            settings,
+                            driver,
+                            &dialog.initial_name,
+                            &name,
+                            &members,
+                        );
+                    });
+                    match result {
+                        Ok(()) => self.dismiss_provider_dialog(cx),
+                        Err(message) => self.fail_dialog(message, cx),
+                    }
+                }
+            }
             ProviderDialogKind::AddInstance => {
                 let Some(driver) = dialog.driver else {
                     return self.fail_dialog(crate::i18n::tr("choose-a-provider"), cx);
@@ -1170,9 +1565,6 @@ impl SettingsWindow {
                             let removed = settings.remove_instance(provider).ok_or_else(|| {
                                 anyhow::anyhow!(crate::i18n::tr("this-provider-no-longer-exists"))
                             })?;
-                            crate::providers::antigravity::t3_sync::exclude_removed_profile(
-                                settings, &removed,
-                            );
                             Ok(removed)
                         })
                         .map_err(|error| {
@@ -1202,7 +1594,7 @@ impl SettingsWindow {
                 );
             }
             ProviderDialogKind::MuseSession { provider } => {
-                let cookie = match crate::providers::muse::normalize_cookie(&key) {
+                let cookie = match crate::providers::muse_ai::normalize_cookie(&key) {
                     Ok(cookie) => cookie,
                     Err(error) => return self.fail_dialog(error.to_string(), cx),
                 };
@@ -1210,7 +1602,7 @@ impl SettingsWindow {
                 self.run_dialog_then(
                     cx,
                     move || {
-                        let cookie = crate::providers::muse::verify_session(&cookie)?;
+                        let cookie = crate::providers::muse_ai::verify_session(&cookie)?;
                         control.begin_save()?;
                         persist_muse_session(provider, Some(&cookie))
                     },
@@ -1418,33 +1810,52 @@ impl SettingsWindow {
                 if key.is_empty() {
                     return self.fail_dialog(crate::i18n::tr("paste-a-key-first"), cx);
                 }
+                let is_opencode = matches!(
+                    provider.kind(),
+                    ProviderKind::OpenCodeZen | ProviderKind::OpenCodeGo
+                );
                 let target = key_id
                     .unwrap_or_else(|| crate::settings::OpenCodeKeys::LEGACY_KEY_ID.to_owned());
                 self.run_dialog_then(
                     cx,
                     move || {
-                        let rollback =
-                            crate::providers::opencode::apply_key(provider, &target, Some(&key))
-                                .map_err(|error| {
-                                    anyhow::anyhow!(crate::i18n::format(
-                                        "could-not-save-the-key-error",
-                                        &[("error", format!("{:#}", error))],
-                                    ))
-                                })?;
-                        let tracked = target.clone();
-                        rollback.commit_with(|| {
-                            persist_instance(provider, move |instance| {
-                                let keys = instance
-                                    .opencode
-                                    .get_or_insert_with(crate::settings::OpenCodeKeys::legacy);
-                                if !keys.key_ids.iter().any(|id| id == &tracked) {
-                                    keys.key_ids.push(tracked.clone());
-                                }
-                                instance.credentials_revision =
-                                    instance.credentials_revision.wrapping_add(1);
-                                Ok(())
+                        if is_opencode {
+                            let rollback = crate::providers::opencode::apply_key(
+                                provider,
+                                &target,
+                                Some(&key),
+                            )
+                            .map_err(|error| {
+                                anyhow::anyhow!(crate::i18n::format(
+                                    "could-not-save-the-key-error",
+                                    &[("error", format!("{:#}", error))],
+                                ))
+                            })?;
+                            let tracked = target.clone();
+                            rollback.commit_with(|| {
+                                persist_instance(provider, move |instance| {
+                                    let keys = instance
+                                        .opencode
+                                        .get_or_insert_with(crate::settings::OpenCodeKeys::legacy);
+                                    if !keys.key_ids.iter().any(|id| id == &tracked) {
+                                        keys.key_ids.push(tracked.clone());
+                                    }
+                                    instance.credentials_revision =
+                                        instance.credentials_revision.wrapping_add(1);
+                                    Ok(())
+                                })
                             })
-                        })
+                        } else {
+                            let rollback =
+                                crate::providers::keys::apply_manual_key(provider, Some(&key))
+                                    .map_err(|error| {
+                                        anyhow::anyhow!(crate::i18n::format(
+                                            "could-not-save-the-key-error",
+                                            &[("error", format!("{:#}", error))],
+                                        ))
+                                    })?;
+                            rollback.commit_with(|| bump_credentials(provider))
+                        }
                     },
                     |this, (), cx| {
                         this.reload_settings();
@@ -1493,6 +1904,10 @@ impl SettingsWindow {
                 );
             }
             ProviderDialogKind::RemoveOpenCodeKey { provider, key_id } => {
+                let is_opencode = matches!(
+                    provider.kind(),
+                    ProviderKind::OpenCodeZen | ProviderKind::OpenCodeGo
+                );
                 let target = key_id
                     .unwrap_or_else(|| crate::settings::OpenCodeKeys::LEGACY_KEY_ID.to_owned());
                 self.run_dialog_then(
@@ -1500,38 +1915,56 @@ impl SettingsWindow {
                     move || {
                         // Preserve the previous ciphertext until the settings
                         // commit succeeds, just as when replacing a key.
-                        let rollback =
-                            crate::providers::opencode::apply_key(provider, &target, None)
+                        if is_opencode {
+                            let rollback =
+                                crate::providers::opencode::apply_key(provider, &target, None)
+                                    .map_err(|error| {
+                                        anyhow::anyhow!(crate::i18n::format(
+                                            "could-not-remove-the-key-error",
+                                            &[("error", format!("{:#}", error))],
+                                        ))
+                                    })?;
+                            let tracked = target.clone();
+                            rollback
+                                .commit_with(|| {
+                                    persist_instance(provider, move |instance| {
+                                        let keys = instance.opencode.get_or_insert_with(
+                                            crate::settings::OpenCodeKeys::legacy,
+                                        );
+                                        // The last slot stays so the instance keeps one
+                                        // row; only its secret is cleared.
+                                        if keys.key_ids.len() > 1 {
+                                            keys.key_ids.retain(|id| id != &tracked);
+                                        }
+                                        keys.key_names.remove(&tracked);
+                                        instance.credentials_revision =
+                                            instance.credentials_revision.wrapping_add(1);
+                                        Ok(())
+                                    })
+                                })
                                 .map_err(|error| {
                                     anyhow::anyhow!(crate::i18n::format(
                                         "could-not-remove-the-key-error",
                                         &[("error", format!("{:#}", error))],
                                     ))
                                 })?;
-                        let tracked = target.clone();
-                        rollback
-                            .commit_with(|| {
-                                persist_instance(provider, move |instance| {
-                                    let keys = instance
-                                        .opencode
-                                        .get_or_insert_with(crate::settings::OpenCodeKeys::legacy);
-                                    // The last slot stays so the instance keeps one
-                                    // row; only its secret is cleared.
-                                    if keys.key_ids.len() > 1 {
-                                        keys.key_ids.retain(|id| id != &tracked);
-                                    }
-                                    keys.key_names.remove(&tracked);
-                                    instance.credentials_revision =
-                                        instance.credentials_revision.wrapping_add(1);
-                                    Ok(())
-                                })
-                            })
-                            .map_err(|error| {
-                                anyhow::anyhow!(crate::i18n::format(
-                                    "could-not-remove-the-key-error",
-                                    &[("error", format!("{:#}", error))],
-                                ))
-                            })?;
+                        } else {
+                            let rollback = crate::providers::keys::apply_manual_key(provider, None)
+                                .map_err(|error| {
+                                    anyhow::anyhow!(crate::i18n::format(
+                                        "could-not-remove-the-key-error",
+                                        &[("error", format!("{:#}", error))],
+                                    ))
+                                })?;
+                            rollback
+                                .commit_with(|| bump_credentials(provider))
+                                .map_err(|error| {
+                                    anyhow::anyhow!(crate::i18n::format(
+                                        "could-not-remove-the-key-error",
+                                        &[("error", format!("{:#}", error))],
+                                    ))
+                                })?;
+                        }
                         Ok(())
                     },
                     |this, (), cx| {
@@ -1618,4 +2051,198 @@ fn sign_in(
             &[("v0", instance.display_name().to_string())],
         ),
     })
+}
+
+#[cfg(test)]
+mod group_tests {
+    use super::*;
+    use crate::settings::TaskbarWidget;
+
+    #[test]
+    fn account_group_draft_and_rename_preserve_other_accounts() {
+        let driver = ProviderKind::Codex;
+        let mut settings = Settings::default();
+        let main = ProviderId::primary(driver);
+        let backup = settings.add_instance(ProviderInstance::new(driver, "Backup"));
+        let work = settings.add_instance(ProviderInstance::new(driver, "Work"));
+        let other = ProviderId::primary(ProviderKind::Claude);
+        settings.instance_mut(other).unwrap().account_group = "Personal".into();
+        settings.instance_mut(work).unwrap().account_group = "Team".into();
+        let draft =
+            ProviderDialog::account_group(settings.instance(main).unwrap(), &settings.instances);
+        assert!(
+            matches!(draft.kind, ProviderDialogKind::AccountGroup {members, ..} if members == [main])
+        );
+        assert_eq!(settings.instance(main).unwrap().group_name(), None);
+        save_account_group(&mut settings, driver, "", " Personal ", &[main, backup]).unwrap();
+        let draft =
+            ProviderDialog::account_group(settings.instance(backup).unwrap(), &settings.instances);
+        assert_eq!(draft.initial_name, "Personal");
+        assert!(
+            matches!(draft.kind, ProviderDialogKind::AccountGroup {members, ..} if members.len()==2 && members.contains(&backup) && members.contains(&main))
+        );
+        settings.taskbar.widgets = [main, other]
+            .into_iter()
+            .map(|id| TaskbarWidget {
+                account_group: Some((id.kind(), "Personal".into())),
+                ..TaskbarWidget::for_provider(id)
+            })
+            .collect();
+        settings.taskbar.widgets.push(TaskbarWidget {
+            indicators: vec![
+                crate::settings::TrayIndicator::new(other, "claude.session"),
+                crate::settings::TrayIndicator::for_group(driver, "Personal", "codex.session"),
+            ],
+            ..TaskbarWidget::for_provider(other)
+        });
+        save_account_group(&mut settings, driver, "Personal", "Home", &[backup]).unwrap();
+        assert_eq!(settings.instance(main).unwrap().group_name(), None);
+        assert_eq!(
+            settings.instance(backup).unwrap().group_name(),
+            Some("Home")
+        );
+        assert_eq!(settings.instance(work).unwrap().group_name(), Some("Team"));
+        assert_eq!(
+            settings.instance(other).unwrap().group_name(),
+            Some("Personal")
+        );
+        assert_eq!(settings.taskbar.widgets[0].group_name(), Some("Home"));
+        assert_eq!(settings.taskbar.widgets[1].group_name(), Some("Personal"));
+        assert_eq!(
+            settings.taskbar.widgets[2].indicators[1].group(),
+            Some((driver, "Home"))
+        );
+    }
+
+    #[test]
+    fn invalid_account_group_drafts_leave_membership_untouched() {
+        let mut settings = Settings::default();
+        let driver = ProviderKind::Codex;
+        let main = ProviderId::primary(driver);
+        let work = settings.add_instance(ProviderInstance::new(driver, "Work"));
+        settings.instance_mut(work).unwrap().account_group = "Team".into();
+        let before = settings.instances.clone();
+        for (name, members) in [
+            ("Team", vec![main]),
+            ("  ", vec![main]),
+            ("Home", vec![]),
+            ("Home", vec![main, work]),
+            ("Home", vec![ProviderId::primary(ProviderKind::Claude)]),
+        ] {
+            assert!(save_account_group(&mut settings, driver, "", name, &members).is_err());
+            assert_eq!(settings.instances, before);
+        }
+    }
+
+    #[test]
+    fn disband_account_group_keeps_accounts_and_disables_bound_widgets() {
+        let driver = ProviderKind::Codex;
+        let mut settings = Settings::default();
+        let main = ProviderId::primary(driver);
+        let backup = settings.add_instance(ProviderInstance::new(driver, "Backup"));
+        let work = settings.add_instance(ProviderInstance::new(driver, "Work"));
+        let other = ProviderId::primary(ProviderKind::Claude);
+
+        settings.instance_mut(main).unwrap().account_group = "Personal".into();
+        settings.instance_mut(backup).unwrap().account_group = "Personal".into();
+        settings.instance_mut(work).unwrap().account_group = "Team".into();
+        settings.instance_mut(other).unwrap().account_group = "Personal".into();
+
+        let bound_taskbar = TaskbarWidget {
+            account_group: Some((driver, "Personal".into())),
+            ..TaskbarWidget::for_provider(main)
+        };
+        let other_driver_taskbar = TaskbarWidget {
+            account_group: Some((ProviderKind::Claude, "Personal".into())),
+            ..TaskbarWidget::for_provider(other)
+        };
+        let single_taskbar = TaskbarWidget::for_provider(work);
+        let bound_dock = TaskbarWidget {
+            account_group: Some((driver, "Personal".into())),
+            ..TaskbarWidget::dock_for_provider(main)
+        };
+        let indicator_bound = TaskbarWidget {
+            indicators: vec![
+                crate::settings::TrayIndicator::new(other, "claude.session"),
+                crate::settings::TrayIndicator::for_group(driver, "Personal", "codex.session"),
+            ],
+            ..TaskbarWidget::for_provider(other)
+        };
+        settings.taskbar.widgets = vec![
+            bound_taskbar,
+            other_driver_taskbar,
+            single_taskbar,
+            indicator_bound,
+        ];
+        settings.command_palette.widgets = vec![bound_dock];
+
+        let released = disband_account_group(&mut settings, driver, "Personal");
+        assert_eq!(released, 2);
+
+        // Accounts remain in settings with their membership cleared; other groups stay intact.
+        assert!(settings.instance(main).is_some());
+        assert!(settings.instance(backup).is_some());
+        assert_eq!(settings.instance(main).unwrap().group_name(), None);
+        assert_eq!(settings.instance(backup).unwrap().group_name(), None);
+        assert_eq!(settings.instance(work).unwrap().group_name(), Some("Team"));
+        assert_eq!(
+            settings.instance(other).unwrap().group_name(),
+            Some("Personal")
+        );
+
+        // Bound widgets for this driver+group are disabled and unlinked.
+        let w0 = &settings.taskbar.widgets[0];
+        assert!(!w0.enabled);
+        assert_eq!(w0.account_group, None);
+        assert!(!w0.is_visible_for(&settings.instances));
+
+        let w3 = &settings.taskbar.widgets[3];
+        assert!(!w3.enabled);
+        assert_eq!(w3.indicators[1].account_group, None);
+
+        let d0 = &settings.command_palette.widgets[0];
+        assert!(!d0.enabled);
+        assert_eq!(d0.account_group, None);
+        assert!(!d0.is_visible_for(&settings.instances));
+
+        // Other widgets remain enabled and untouched.
+        assert!(settings.taskbar.widgets[1].enabled);
+        assert_eq!(settings.taskbar.widgets[1].group_name(), Some("Personal"));
+        assert!(settings.taskbar.widgets[2].enabled);
+        assert_eq!(settings.taskbar.widgets[2].account_group, None);
+    }
+
+    #[test]
+    fn rename_and_disband_account_group_sync_group_popup_visibility() {
+        let driver = ProviderKind::Antigravity;
+        let mut settings = Settings::default();
+        let main = ProviderId::primary(driver);
+        let backup = settings.add_instance(ProviderInstance::new(driver, "Backup"));
+        save_account_group(&mut settings, driver, "", "TeamA", &[main, backup]).unwrap();
+
+        let key_a = crate::settings::HomeWidgetId::group(driver, Some("TeamA"));
+        settings.popup_visibility.set_group_brick(
+            key_a.id(),
+            "antigravity.thirdParty",
+            false,
+            true,
+        );
+        settings.set_group_combine_in_usage(driver, Some("TeamA"), true);
+
+        save_account_group(&mut settings, driver, "TeamA", "TeamB", &[main, backup]).unwrap();
+        let key_b = crate::settings::HomeWidgetId::group(driver, Some("TeamB"));
+        assert!(!settings.popup_visibility.groups.contains_key(key_a.id()));
+        assert!(!settings.group_combine_in_usage.contains_key(key_a.id()));
+        assert!(
+            !settings
+                .popup_visibility
+                .group_visibility_for(key_b.id(), "antigravity.thirdParty")
+                .all_tab
+        );
+        assert!(settings.combines_group_in_usage(driver, Some("TeamB")));
+
+        disband_account_group(&mut settings, driver, "TeamB");
+        assert!(!settings.popup_visibility.groups.contains_key(key_b.id()));
+        assert!(!settings.group_combine_in_usage.contains_key(key_b.id()));
+    }
 }

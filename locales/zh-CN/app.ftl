@@ -422,7 +422,7 @@ start-a-5-hour-session-at-a-set-time = 在指定时间开始 5 小时会话。
 
 time = 时间
 
-turn-on-codex-or-claude-in-providers-first-with-a-config-folder-l = 请先在提供商中启用 Codex 或 Claude，并使用配置文件夹登录。
+turn-on-codex-or-claude-in-providers-first-with-a-config-folder-l = 请先在提供商中启用 Codex、Claude 或 Antigravity。
 
 no-quiet-periods-yet = 尚未设置暂停时段。
 
@@ -855,7 +855,7 @@ setup-could-not-be-saved = 无法保存初始设置
 
 detected = 已检测到
 
-starts-a-new-codex-or-claude-session-as-soon-as-a-window-is-avail = 额度窗口可用时立即开始新的 Codex 或 Claude 会话，无需等待首次请求。
+starts-a-new-codex-or-claude-session-as-soon-as-a-window-is-avail = 额度窗口可用时立即开始新的 Codex、Claude 或 Antigravity (Gemini) 会话，无需等待首次请求。
 
 collect-usage-data = 收集用量数据
 
@@ -1890,8 +1890,17 @@ taskbar-show-labels = 显示标签
 taskbar-show-labels-description = 在数值旁显示 5小时、7天 等简称。
 taskbar-show-values = 显示百分比
 taskbar-show-values-description = 小组件上的配额百分比。
+taskbar-show-account-count = 显示可用账号数
+taskbar-show-account-count-description = 组内仍有剩余额度的账号数量（例如 2/3）。
 taskbar-show-pace = 显示进度节奏
 taskbar-show-pace-description = 标出按匀速消耗时此刻应达到的用量位置。
+taskbar-show-pace-percentage = 显示用量偏差百分比
+taskbar-show-pace-percentage-description = 显示实际用量与匀速消耗额度时的预计用量相差多少。
+taskbar-color-pace = 用颜色区分用量进度
+taskbar-color-pace-description = 红色表示超出进度，绿色表示有余量。
+taskbar-pace-sign = 用量偏差的正负号
+taskbar-pace-sign-deficit = 超出进度时显示 +
+taskbar-pace-sign-reserve = 有余量时显示 +
 taskbar-all-accounts = 合并所有账户
 taskbar-all-accounts-description = 显示此提供商所有已启用账户的总计：平均剩余量以及仍有配额的账户数。弹出窗口会列出每个账户。
 taskbar-all-accounts-title = { $provider } · 所有账户
@@ -2222,9 +2231,112 @@ freebuff-daily-hours = 每日小时数
 freebuff-wallet = 钱包
 freebuff-cli-folder = Freebuff CLI 文件夹
 freebuff-cli-folder-description = 包含 Freebuff 启动程序的文件夹。留空可自动查找。
-freebuff-sign-in-found = ???????? Freebuff ?????
-freebuff-sign-in-required = ??? Freebuff ????
-freebuff-runtime-description = ?? Freebuff ??????????????
-freebuff-sign-in-rejected = Freebuff ?????????? Freebuff ??????
+freebuff-sign-in-found = 在此设备上找到了 Freebuff 登录。
+freebuff-sign-in-required = 打开 Freebuff 并登录。
+freebuff-runtime-description = 从你的 Freebuff 账户读取每日时长和钱包余额。
+freebuff-sign-in-rejected = Freebuff 拒绝了你的登录。请在 Freebuff 中重新登录。
 freebuff-keychain-unavailable = 无法从系统凭据存储中读取 Freebuff 令牌。
 freebuff-quota-unavailable = Freebuff 未返回此账户的配额。
+
+muse-cli-folder = Muse Code CLI 文件夹
+muse-cli-folder-description = 包含 muse 启动程序的文件夹。留空即可自动查找。
+muse-sign-in-found = 在此设备上找到了 Muse Code 登录。
+muse-sign-in-required = 运行 `muse login` 登录 Muse Code。
+muse-runtime-description = 从 Muse Code CLI 登录读取你的 Muse Code 套餐、5 小时和每周用量以及令牌历史。
+muse-sign-in-rejected = Muse Code 拒绝了你的登录。请重新运行 `muse login`。
+muse-device-login-required = Muse Code 需要设备登录。请重新运行 `muse login`。
+muse-keychain-unavailable = 无法从系统凭据存储中读取 Muse Code 令牌。
+muse-payment-required = Muse Code 需要付款方式。请在 dev.meta.ai 完成账单设置。
+muse-no-subscription = 此登录没有有效的 Muse Code 订阅。
+
+add-activation-provider-in-providers-first = 请先在提供商中添加 Codex、Claude 或 Antigravity。
+quota-pool = 额度池
+both = 两者
+provider-pool-label = { $provider } · { $pool }
+automatic-activation-pool = 自动激活 · { $pool }
+
+quota-history = 额度历史
+quota-history-reset = 检测到重置
+quota-history-before = 重置前 { $value }
+quota-history-since = 自 { $when } 起未变化
+quota-history-gap = 无记录
+quota-zoom-in = 放大
+quota-zoom-out = 缩小
+quota-zoom-help = 滚动滚轮可缩放，拖动可平移，双击可切换缩放。
+quota-history-summary = 平均使用 { $average }% · { $total } 个周期中有 { $hits } 个用尽额度
+quota-history-summary-left = 平均剩余 { $average }% · { $total } 个周期中有 { $hits } 个用尽额度
+
+taskbar-hover = 小组件
+taskbar-hover-description = 选择在主页、提供商标签页以及鼠标悬停在任务栏小组件上时显示的卡片。
+
+account-group = 账号组
+group-overview = 概览
+account-group-hint = 合并此提供商下所选账号的额度。
+create-account-group = 创建组
+account-group-required = 请输入组名并选择至少一个可用账号。
+account-group-exists = 此提供商已有同名的组。
+disband-account-group = 解散组
+disband-account-group-confirm = 将移除组“{$name}”。全部 {$count} 个账号仍可单独使用，并保留各自的设置和使用记录。绑定到此组的组件将被停用。
+account-group-disbanded = 已解散组“{$name}”
+account-group-shared = 共享（默认）
+account-group-standalone = 独立
+show-group-on-home = 在主页显示组概览
+show-group-on-home-hint = 在主页标签中显示此组内所有账号的合并额度。
+combine-group-in-usage = 在用量中合并该组
+combine-group-in-usage-hint = 在主页用量组件和用量标签页中将该组的账号合并为一条汇总项。
+show-account-individually-on-home = 在主页单独显示此账号
+show-account-individually-on-home-hint = 在主页中与组概览并列或替代组概览显示此账号的独立卡片。
+
+home-widgets = 主页小组件
+home-widgets-hint = 将小组件拖到主页即可添加，拖回此处即可移除。
+home-widgets-hint-wayland = 点击小组件即可添加到主页，或点击主页上的 × 移除。
+home-widget-added = 已添加
+home-widget-remove = 从主页移除
+home-widget-drop-to-add = 拖放到此处以添加到主页
+home-widget-drop-to-remove = 拖放到此处以从主页移除
+home-widget-sample = 示例
+home-empty-title = 主页为空
+home-empty-hint = 编辑主页以从已启用的提供商添加小组件。
+
+# src/providers/registry.rs (beta providers)
+beta = 测试版
+beta-provider-tooltip = Minibar 新增的提供商，尚未经过大量账号测试。如有异常，请在 GitHub 上反馈。
+premium-requests = 高级请求
+chat = 聊天
+mcp-tools = MCP
+edit-predictions = 编辑预测
+github-token = GitHub 令牌
+minibar-forgets-the-saved-token-of-name-copilot = Minibar 将删除 { $v0 } 已保存的令牌。若编辑器中已登录 Copilot，仍可继续使用。
+minibar-forgets-the-saved-key-of-name = Minibar 将删除 { $v0 } 已保存的密钥。
+api-key-from-the-environment = 来自环境变量的 API 密钥
+copilot-editor-sign-in = 编辑器中的 Copilot 登录
+zed-sign-in = Zed 编辑器登录
+copilot-provider-description = 通过编辑器中的 Copilot 登录或 GitHub 令牌读取 Copilot 高级请求和聊天额度。
+zai-provider-description = 使用 API 密钥读取 Z.ai GLM Coding Plan 的 5 小时、每周和 MCP 额度。
+kimi-provider-description = 使用 Kimi Code API 密钥读取 Kimi Code 的 5 小时、每周和每月额度。
+deepseek-provider-description = 使用 API 密钥读取 DeepSeek API 余额。
+zed-provider-description = 通过 Zed 编辑器登录读取 Zed 编辑预测和套餐。
+needs-a-copilot-sign-in-or-a-github-token = 需要 Copilot 登录或 GitHub 令牌
+needs-a-github-token = 需要 GitHub 令牌
+sign-in-to-zed-first = 请先登录 Zed
+using-the-zed-editor-sign-in = 正在使用 Zed 编辑器登录
+using-the-copilot-sign-in-from-your-editor = 正在使用编辑器中的 Copilot 登录
+using-an-api-key-from-the-environment = 正在使用环境变量中的 API 密钥
+optional-only-needed-without-a-copilot-sign-in-in-your-editor = 可选。仅在编辑器中未登录 Copilot 时需要。
+add-the-api-key-of-the-account-to-track-or-set-env = 添加要跟踪账号的 API 密钥，或在启动 Minibar 前设置 { $env }。
+found-a-copilot-sign-in-on-this-pc = 在此电脑上找到了 Copilot 登录。
+not-found-sign-in-to-copilot-in-your-editor-or-add-a-token-later = 未找到。请在编辑器中登录 Copilot，或稍后添加 GitHub 令牌。
+found-an-api-key = 找到了 API 密钥。
+add-its-api-key-in-providers-after-setup = 设置完成后，请在“提供商”中添加其 API 密钥。
+found-a-zed-sign-in-on-this-pc = 在此电脑上找到了 Zed 登录。
+not-found-sign-in-to-zed-before-enabling-it = 未找到。启用前请先登录 Zed。
+daily-requests = 每日请求
+tokens-per-minute = Token / 分钟
+groq-provider-description = 使用 API 密钥从 GroqCloud 读取所选模型的每日请求与每分钟 Token 限额响应头（每次刷新消耗 1 次请求）。
+groq-model = 模型
+groq-model-description = 查询速率限制响应头的模型。留空则使用 llama-3.1-8b-instant。
+github-cli-sign-in = GitHub CLI 登录
+using-github-cli-sign-in = 正在使用 GitHub CLI 登录
+kimi-code-cli-sign-in = Kimi Code CLI 登录
+using-kimi-code-cli-sign-in = 正在使用 Kimi Code CLI 登录
+optional-only-needed-without-kimi-cli-or-env = 可选。仅在没有 Kimi Code CLI 登录或 KIMI_CODE_API_KEY 时需要。

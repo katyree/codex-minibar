@@ -139,12 +139,12 @@ impl Page {
     }
 }
 
-/// First enabled instance in the shared order. If none are on, the first
-/// listed instance — same order the Providers pane shows.
+/// Prefer the first enabled T3 row, then a local row, then a disabled tile.
 pub(crate) fn first_provider_in_order(instances: &[ProviderInstance]) -> Option<ProviderId> {
     instances
         .iter()
-        .find(|instance| instance.enabled)
+        .find(|instance| instance.enabled && instance.t3_id.is_some())
+        .or_else(|| instances.iter().find(|instance| instance.enabled))
         .or_else(|| instances.first())
         .map(ProviderInstance::provider_id)
 }
@@ -154,20 +154,15 @@ pub(crate) fn first_provider_page(instances: &[ProviderInstance]) -> Page {
     first_provider_in_order(instances).map_or(Page::NoProviders, Page::Provider)
 }
 
-/// Provider pane order: enabled instances first, then disabled ones. Both
-/// blocks keep the shared instance order, so instances of one driver stay
-/// adjacent.
+/// Disabled accounts share one tile strip regardless of their origin.
 pub(crate) fn provider_nav_order(
     instances: &[ProviderInstance],
-) -> (Vec<&ProviderInstance>, Vec<&ProviderInstance>) {
-    (
-        instances
-            .iter()
-            .filter(|instance| instance.enabled)
-            .collect(),
-        instances
-            .iter()
-            .filter(|instance| !instance.enabled)
-            .collect(),
-    )
+) -> (
+    Vec<&ProviderInstance>,
+    Vec<&ProviderInstance>,
+    Vec<&ProviderInstance>,
+) {
+    let (active, disabled): (Vec<_>, Vec<_>) = instances.iter().partition(|i| i.enabled);
+    let (enabled, synced) = active.into_iter().partition(|i| i.t3_id.is_none());
+    (enabled, disabled, synced)
 }

@@ -627,7 +627,7 @@ start-a-5-hour-session-at-a-set-time = Начинать 5-часовую сес�
 time = Время
 
 # src/ui/settings_window/activation.rs
-turn-on-codex-or-claude-in-providers-first-with-a-config-folder-l = Сначала включите Codex или Claude в разделе «Провайдеры» с авторизацией из папки конфигурации.
+turn-on-codex-or-claude-in-providers-first-with-a-config-folder-l = Сначала включите Codex, Claude или Antigravity в разделе «Провайдеры».
 
 # src/ui/settings_window/activation.rs
 no-quiet-periods-yet = Тихих периодов пока нет.
@@ -1263,7 +1263,7 @@ setup-could-not-be-saved = Не удалось сохранить настрой
 detected = Обнаружен
 
 # src/ui/settings_window/onboarding.rs
-starts-a-new-codex-or-claude-session-as-soon-as-a-window-is-avail = Начинает новую сессию Codex или Claude, как только доступен лимит, не дожидаясь первого запроса.
+starts-a-new-codex-or-claude-session-as-soon-as-a-window-is-avail = Начинает новую сессию Codex, Claude или Antigravity (Gemini), как только доступен лимит, не дожидаясь первого запроса.
 
 # src/ui/settings_window/onboarding.rs
 collect-usage-data = Собирать данные использования
@@ -2816,8 +2816,17 @@ taskbar-show-labels = Показывать подписи
 taskbar-show-labels-description = Короткие названия вроде 5ч и 7д рядом со значениями.
 taskbar-show-values = Показывать проценты
 taskbar-show-values-description = Проценты квот на виджете.
+taskbar-show-account-count = Показывать доступные аккаунты
+taskbar-show-account-count-description = Сколько аккаунтов в группе ещё имеют остаток квоты (например, 2/3).
 taskbar-show-pace = Показывать темп
 taskbar-show-pace-description = Отметка, где было бы использование сейчас при равномерном расходе.
+taskbar-show-pace-percentage = Показывать темп в процентах
+taskbar-show-pace-percentage-description = Показывает, насколько расход квоты выше или ниже ожидаемого при равномерном использовании.
+taskbar-color-pace = Выделять индикатор темпа цветом
+taskbar-color-pace-description = Красный цвет означает дефицит, зелёный — запас.
+taskbar-pace-sign = Знак отклонения от темпа
+taskbar-pace-sign-deficit = + при дефиците
+taskbar-pace-sign-reserve = + при запасе
 taskbar-all-accounts = Объединить все аккаунты
 taskbar-all-accounts-description = Показывает итог по всем включённым аккаунтам этого провайдера: средний остаток и сколько аккаунтов ещё с квотой. Во всплывающем окне — каждый аккаунт.
 taskbar-all-accounts-title = { $provider } · все аккаунты
@@ -3148,9 +3157,112 @@ freebuff-daily-hours = Часы на день
 freebuff-wallet = Кошелёк
 freebuff-cli-folder = Папка Freebuff CLI
 freebuff-cli-folder-description = Папка с исполняемым файлом Freebuff. Оставьте поле пустым для автоматического поиска.
-freebuff-sign-in-found = ?? ???? ?????????? ??????? ?????? ????? ? Freebuff.
-freebuff-sign-in-required = ???????? Freebuff ? ??????? ? ???????.
-freebuff-runtime-description = ?????????? ??????? ????? ????? ? ?????? ???????? ?????? ???????? Freebuff.
-freebuff-sign-in-rejected = Freebuff ???????? ?????? ?????. ??????? ?????? ? Freebuff.
+freebuff-sign-in-found = На этом устройстве найден вход в Freebuff.
+freebuff-sign-in-required = Откройте Freebuff и войдите в аккаунт.
+freebuff-runtime-description = Показывает часы на день и баланс кошелька из вашего аккаунта Freebuff.
+freebuff-sign-in-rejected = Freebuff отклонил вход. Снова войдите в Freebuff.
 freebuff-keychain-unavailable = Не удалось прочитать токен Freebuff из системного хранилища учётных данных.
 freebuff-quota-unavailable = Freebuff не вернул квоту для этого аккаунта.
+
+muse-cli-folder = Папка Muse Code CLI
+muse-cli-folder-description = Папка с исполняемым файлом muse. Оставьте поле пустым для автоматического поиска.
+muse-sign-in-found = На этом устройстве найден вход в Muse Code.
+muse-sign-in-required = Выполните `muse login`, чтобы войти в Muse Code.
+muse-runtime-description = Читает тариф Muse Code, использование за 5 часов и неделю и историю токенов из входа в Muse Code CLI.
+muse-sign-in-rejected = Muse Code отклонил вход. Снова выполните `muse login`.
+muse-device-login-required = Muse Code требует входа с устройства. Снова выполните `muse login`.
+muse-keychain-unavailable = Не удалось прочитать токен Muse Code из системного хранилища учётных данных.
+muse-payment-required = Muse Code требует способ оплаты. Завершите настройку оплаты на dev.meta.ai.
+muse-no-subscription = Для этого входа нет активной подписки Muse Code.
+
+add-activation-provider-in-providers-first = Сначала добавьте Codex, Claude или Antigravity в разделе «Провайдеры».
+quota-pool = Пул квоты
+both = Оба
+provider-pool-label = { $provider } · { $pool }
+automatic-activation-pool = Автоматическая активация · { $pool }
+
+quota-history = История квоты
+quota-history-reset = Сброс квоты
+quota-history-before = Было { $value }
+quota-history-since = Без изменений с { $when }
+quota-history-gap = Нет замеров
+quota-zoom-in = Приблизить
+quota-zoom-out = Отдалить
+quota-zoom-help = Крути колесо для изменения масштаба. Перетаскивай график для прокрутки. Двойной щелчок приближает или возвращает весь график.
+quota-history-summary = Средний расход { $average }% · Лимит исчерпан в { $hits } из { $total } периодов
+quota-history-summary-left = Средний остаток { $average }% · Лимит исчерпан в { $hits } из { $total } периодов
+
+taskbar-hover = Виджет
+taskbar-hover-description = Выберите карточки для главной, вкладки провайдера и окна при наведении на виджет панели задач.
+
+account-group = Группа аккаунтов
+group-overview = Обзор
+account-group-hint = Объедините лимиты выбранных аккаунтов этого провайдера.
+create-account-group = Создать группу
+account-group-required = Введите название группы и выберите хотя бы один доступный аккаунт.
+account-group-exists = У этого провайдера уже есть группа с таким названием.
+disband-account-group = Расформировать группу
+disband-account-group-confirm = Группа «{$name}» будет удалена. Все аккаунты ({$count}) останутся доступны по отдельности — их настройки и история использования сохранятся. Привязанные к группе виджеты будут отключены.
+account-group-disbanded = Группа «{$name}» расформирована
+account-group-shared = Общая (по умолчанию)
+account-group-standalone = Отдельно
+show-group-on-home = Показывать общий блок группы на главной
+show-group-on-home-hint = Показывает суммарные лимиты всех аккаунтов этой группы на главной вкладке.
+combine-group-in-usage = Объединять группу в Usage
+combine-group-in-usage-hint = Суммирует аккаунты этой группы в одну запись в виджете Usage на главной и на вкладке Usage.
+show-account-individually-on-home = Показывать этот аккаунт отдельно на главной
+show-account-individually-on-home-hint = Добавляет отдельную карточку этого аккаунта на главную рядом с общим блоком или вместо него.
+
+home-widgets = Виджеты главной
+home-widgets-hint = Перетащите виджеты на главную, чтобы добавить, или обратно сюда, чтобы убрать.
+home-widgets-hint-wayland = Нажмите на виджет, чтобы добавить на главную, или × на главной, чтобы убрать.
+home-widget-added = Добавлено
+home-widget-remove = Убрать с главной
+home-widget-drop-to-add = Отпустите здесь, чтобы добавить на главную
+home-widget-drop-to-remove = Отпустите здесь, чтобы убрать с главной
+home-widget-sample = Пример
+home-empty-title = На главной пока пусто
+home-empty-hint = Откройте редактирование главной, чтобы добавить виджеты.
+
+# src/providers/registry.rs (beta providers)
+beta = Бета
+beta-provider-tooltip = Новый провайдер в Minibar, ещё мало проверен на реальных аккаунтах. Если что-то выглядит неправильно, сообщите на GitHub.
+premium-requests = Премиум-запросы
+chat = Чат
+mcp-tools = MCP
+edit-predictions = Предсказания правок
+github-token = Токен GitHub
+minibar-forgets-the-saved-token-of-name-copilot = Minibar забудет сохранённый токен { $v0 }. Он продолжит работать со входом в Copilot в вашем редакторе.
+minibar-forgets-the-saved-key-of-name = Minibar забудет сохранённый ключ { $v0 }.
+api-key-from-the-environment = API-ключ из переменной окружения
+copilot-editor-sign-in = Вход в Copilot в вашем редакторе
+zed-sign-in = Вход в редакторе Zed
+copilot-provider-description = Читает квоты Copilot на премиум-запросы и чат из входа в Copilot в редакторе или по токену GitHub.
+zai-provider-description = Читает 5-часовую, недельную и MCP-квоты Z.ai GLM Coding Plan по API-ключу.
+kimi-provider-description = Читает 5-часовую, недельную и месячную квоты Kimi Code по API-ключу Kimi Code.
+deepseek-provider-description = Читает баланс DeepSeek API по API-ключу.
+zed-provider-description = Читает предсказания правок и тариф Zed из входа в редакторе Zed.
+needs-a-copilot-sign-in-or-a-github-token = Нужен вход в Copilot или токен GitHub
+needs-a-github-token = Нужен токен GitHub
+sign-in-to-zed-first = Сначала войдите в Zed
+using-the-zed-editor-sign-in = Используется вход в редакторе Zed
+using-the-copilot-sign-in-from-your-editor = Используется вход в Copilot из редактора
+using-an-api-key-from-the-environment = Используется API-ключ из переменной окружения
+optional-only-needed-without-a-copilot-sign-in-in-your-editor = Необязательно. Нужно, только если в редакторе нет входа в Copilot.
+add-the-api-key-of-the-account-to-track-or-set-env = Добавьте API-ключ отслеживаемого аккаунта или задайте { $env } перед запуском Minibar.
+found-a-copilot-sign-in-on-this-pc = На этом ПК найден вход в Copilot.
+not-found-sign-in-to-copilot-in-your-editor-or-add-a-token-later = Не найдено. Войдите в Copilot в редакторе или добавьте токен GitHub позже.
+found-an-api-key = Найден API-ключ.
+add-its-api-key-in-providers-after-setup = Добавьте API-ключ в разделе «Провайдеры» после настройки.
+found-a-zed-sign-in-on-this-pc = На этом ПК найден вход в Zed.
+not-found-sign-in-to-zed-before-enabling-it = Не найдено. Войдите в Zed, прежде чем включать.
+daily-requests = Запросы за день
+tokens-per-minute = Токены / мин
+groq-provider-description = Читает заголовки дневных лимитов запросов и минутных лимитов токенов по выбранной модели из GroqCloud по API-ключу (тратит 1 запрос на обновление).
+groq-model = Модель
+groq-model-description = Модель, для которой запрашиваются лимиты. Если пусто — llama-3.1-8b-instant.
+github-cli-sign-in = Вход в GitHub CLI
+using-github-cli-sign-in = Используется вход в GitHub CLI
+kimi-code-cli-sign-in = Вход в Kimi Code CLI
+using-kimi-code-cli-sign-in = Используется вход в Kimi Code CLI
+optional-only-needed-without-kimi-cli-or-env = Необязательно. Нужно, только если нет входа в Kimi Code CLI или KIMI_CODE_API_KEY.

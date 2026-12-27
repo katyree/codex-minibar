@@ -17,6 +17,7 @@ use crate::settings::{
     TrayIndicator,
 };
 use crate::ui::gui::color::rgb8;
+use crate::ui::gui::fx;
 use crate::ui::gui::kit::{self, Button, Kit, Row};
 
 /// Height of the previewed taskbar, in DIPs: the Windows 11 default.
@@ -64,20 +65,24 @@ struct WidgetToggle {
     set: fn(&mut TaskbarWidget, bool),
 }
 
-/// One line of the editor's Content card.
+/// A row or group of rows in the editor's Content card.
 enum WidgetOption {
     Toggle(WidgetToggle),
+    AccountCount(WidgetToggle),
+    PacePercentage(WidgetToggle),
+    PaceOptions {
+        color: WidgetToggle,
+        reserve_positive: bool,
+    },
     Reset(TaskbarResetDisplay),
 }
 
-/// What this style can show, in the order the card lists it. `accounts`
-/// counts the enabled accounts of the widget's provider.
-fn widget_options(widget: &TaskbarWidget, accounts: usize) -> Vec<WidgetOption> {
+/// What this style can show, in the order the card lists it.
+fn widget_options(widget: &TaskbarWidget) -> Vec<WidgetOption> {
     let style = widget.style;
     let mut options = Vec::new();
-    // Offered once the provider has several accounts and every indicator
-    // reads that provider, and kept while on so it can be turned off again.
-    if (accounts > 1 && widget.single_provider()) || widget.all_accounts {
+    // Keep legacy all-account widgets editable without creating new ones.
+    if widget.all_accounts {
         options.push(WidgetOption::Toggle(WidgetToggle {
             id: "all-accounts",
             title: "taskbar-all-accounts",
@@ -100,6 +105,24 @@ fn widget_options(widget: &TaskbarWidget, accounts: usize) -> Vec<WidgetOption> 
         value: widget.show_values,
         set: |widget, value| widget.show_values = value,
     }));
+    // Keep both groups in the list so they can animate out when the style changes.
+    options.push(WidgetOption::PacePercentage(WidgetToggle {
+        id: "pace-percentage",
+        title: "taskbar-show-pace-percentage",
+        description: "taskbar-show-pace-percentage-description",
+        value: widget.show_pace_percentage,
+        set: |widget, value| widget.show_pace_percentage = value,
+    }));
+    options.push(WidgetOption::PaceOptions {
+        color: WidgetToggle {
+            id: "color-pace",
+            title: "taskbar-color-pace",
+            description: "taskbar-color-pace-description",
+            value: widget.color_pace,
+            set: |widget, value| widget.color_pace = value,
+        },
+        reserve_positive: widget.pace_reserve_positive,
+    });
     if style.has_labels() {
         options.push(WidgetOption::Toggle(WidgetToggle {
             id: "labels",
@@ -109,6 +132,14 @@ fn widget_options(widget: &TaskbarWidget, accounts: usize) -> Vec<WidgetOption> 
             set: |widget, value| widget.show_labels = value,
         }));
     }
+    // Keep in the list so it animates smoothly when the group or style changes.
+    options.push(WidgetOption::AccountCount(WidgetToggle {
+        id: "account-count",
+        title: "taskbar-show-account-count",
+        description: "taskbar-show-account-count-description",
+        value: widget.show_account_count,
+        set: |widget, value| widget.show_account_count = value,
+    }));
     if style.has_reset() {
         options.push(WidgetOption::Reset(widget.reset));
     }
@@ -127,6 +158,7 @@ fn widget_options(widget: &TaskbarWidget, accounts: usize) -> Vec<WidgetOption> 
 #[derive(Clone, PartialEq)]
 pub(crate) struct PreviewKey {
     widgets: Vec<TaskbarWidget>,
+    groups: Vec<(String, String)>,
     badges: Vec<Option<crate::providers::instances::Badge>>,
     light: bool,
     colored: bool,
@@ -143,24 +175,45 @@ fn widget_title(index: usize) -> String {
 
 fn widget_summary(widget: &TaskbarWidget) -> String {
     let style = style_label(widget.style);
-    if widget.combines_accounts()
+    let mut summary = if let Some(group) = widget.group_name() {
+        format!("{style} · {group}")
+    } else if widget.uses_default_group()
+        && let Some(provider) = widget.provider()
+    {
+        format!(
+            "{style} · {} ({})",
+            provider.kind().display_name(),
+            crate::i18n::tr("account-group-shared")
+        )
+    } else if widget.combines_accounts()
         && let Some(provider) = widget.provider()
     {
         let title = crate::surfaces::taskbar::model::combined_title(provider.kind());
-        return format!("{style} · {title}");
-    }
-    let mut providers: Vec<String> = Vec::new();
-    for provider in widget.indicators.iter().filter_map(TrayIndicator::provider) {
-        let name = provider.qualified_name();
-        if !providers.contains(&name) {
-            providers.push(name);
-        }
-    }
-    if providers.is_empty() {
-        crate::i18n::format("style-no-indicators", &[("style", style.to_string())])
+        format!("{style} · {title}")
     } else {
-        format!("{style} · {}", providers.join(", "))
+        let mut providers: Vec<String> = Vec::new();
+        for indicator in &widget.indicators {
+            let name = if let Some((driver, group_name)) = indicator.group() {
+                crate::surfaces::taskbar::model::group_title(driver, group_name)
+            } else if let Some(provider) = indicator.provider() {
+                provider.qualified_name()
+            } else {
+                continue;
+            };
+            if !providers.contains(&name) {
+                providers.push(name);
+            }
+        }
+        if providers.is_empty() {
+            crate::i18n::format("style-no-indicators", &[("style", style.to_string())])
+        } else {
+            format!("{style} · {}", providers.join(", "))
+        }
+    };
+    if !widget.enabled {
+        summary.push_str(&format!(" · {}", crate::i18n::tr("off")));
     }
+    summary
 }
 
 /// The Windows 11 taskbar material behind the previews.
@@ -203,9 +256,28 @@ impl SettingsWindow {
         let scale = window.scale_factor();
         let cache_key = PreviewKey {
             widgets: widgets.to_vec(),
+            groups: self
+                .settings
+                .instances
+                .iter()
+                .filter(|i| i.enabled)
+                .map(|i| {
+                    let tag = match i.group_kind() {
+                        crate::providers::instances::AccountGroupKind::Shared => String::new(),
+                        crate::providers::instances::AccountGroupKind::Standalone => {
+                            "\0standalone".to_owned()
+                        }
+                        crate::providers::instances::AccountGroupKind::Named(name) => {
+                            name.to_owned()
+                        }
+                    };
+                    (i.id.clone(), tag)
+                })
+                .collect(),
             badges: widgets
                 .iter()
                 .flat_map(|widget| widget.indicators.iter())
+                .filter(|indicator| indicator.account_group.is_none())
                 .filter_map(TrayIndicator::provider)
                 .map(|provider| provider.badge())
                 .collect(),
@@ -416,15 +488,29 @@ impl SettingsWindow {
         let empty = Row::new("taskbar-empty", crate::i18n::tr("taskbar-no-widgets"))
             .description(k, crate::i18n::tr("taskbar-no-widgets-description"));
         rows.extend(
-            self.widget_list::<Taskbar>(k, cx, empty, |this, k, index, widget| {
+            self.widget_list::<Taskbar>(k, cx, empty, |this, k, cx, index, widget| {
                 let tile = this.taskbar_tile(
                     format!("row-{}", widget.id),
                     std::slice::from_ref(widget),
                     window,
                 );
+                let toggle = kit::toggle(
+                    k,
+                    format!("taskbar-enabled-{}", widget.id),
+                    widget.enabled,
+                    false,
+                    Self::h(cx, move |this, enabled: bool, _, cx| {
+                        this.update_widgets::<Taskbar>(cx, |widgets| {
+                            if let Some(widget) = widgets.get_mut(index) {
+                                widget.enabled = enabled;
+                            }
+                        });
+                    }),
+                );
                 Row::new(format!("taskbar-row-{}", widget.id), widget_title(index))
                     .icon(tile)
                     .description(k, widget_summary(widget))
+                    .trailing(toggle)
             }),
         );
         let first = enabled_providers.first().copied();
@@ -449,6 +535,20 @@ impl SettingsWindow {
                 .into_any_element(),
         );
         rows
+    }
+
+    fn widget_option_handler<T: 'static>(
+        cx: &Context<Self>,
+        index: usize,
+        set: fn(&mut TaskbarWidget, T),
+    ) -> kit::Handler<T> {
+        Self::h(cx, move |this, value, _, cx| {
+            this.update_widgets::<Taskbar>(cx, |widgets| {
+                if let Some(widget) = widgets.get_mut(index) {
+                    set(widget, value);
+                }
+            })
+        })
     }
 
     /// The widget editor: preview, style, provider mark and indicators.
@@ -493,39 +593,152 @@ impl SettingsWindow {
             crate::i18n::tr("taskbar-content"),
             crate::i18n::tr("taskbar-content-hint"),
         ));
-        let kind = widget
-            .provider()
-            .map(crate::providers::instances::ProviderId::kind);
-        let accounts = self
-            .settings
-            .instances
+        let has_indicator_group = widget
+            .indicators
             .iter()
-            .filter(|instance| instance.enabled && Some(instance.driver) == kind)
-            .count();
-        let options = widget_options(&widget, accounts);
-        let widget_id = widget.id.clone();
+            .any(|indicator| indicator.account_group.is_some());
+        let kind = widget
+            .indicators
+            .iter()
+            .find_map(TrayIndicator::provider_kind);
+        if let Some(driver) = kind
+            && widget.single_provider()
+            && (!has_indicator_group || widget.account_group.is_some())
+        {
+            let shared_count = self
+                .settings
+                .instances
+                .iter()
+                .filter(|i| i.driver == driver && !i.is_standalone() && i.group_name().is_none())
+                .count();
+            let mut named_groups = self
+                .settings
+                .instances
+                .iter()
+                .filter(|i| i.driver == driver)
+                .filter_map(|i| i.group_name().map(str::to_owned))
+                .collect::<Vec<_>>();
+            if let Some(current) = widget.group_name() {
+                named_groups.push(current.to_owned());
+            }
+            named_groups.sort();
+            named_groups.dedup();
+            let include_shared = shared_count >= 2 || widget.uses_default_group();
+            if include_shared || !named_groups.is_empty() {
+                let mut choices: Vec<Option<(crate::providers::registry::ProviderKind, String)>> =
+                    vec![None];
+                let mut labels: Vec<gpui::SharedString> = vec![crate::i18n::tr("none").into()];
+                if include_shared {
+                    choices.push(Some((driver, String::new())));
+                    labels.push(crate::i18n::tr("account-group-shared").into());
+                }
+                for name in named_groups {
+                    labels.push(name.clone().into());
+                    choices.push(Some((driver, name)));
+                }
+                let selected = if widget.uses_default_group() {
+                    choices
+                        .iter()
+                        .position(|c| matches!(c, Some((_, name)) if name.is_empty()))
+                        .unwrap_or(0)
+                } else if let Some(current) = widget.group_name() {
+                    choices
+                        .iter()
+                        .position(|c| matches!(c, Some((_, name)) if name == current))
+                        .unwrap_or(0)
+                } else {
+                    0
+                };
+                body.push(kit::card(
+                    k,
+                    vec![kit::dropdown_row(
+                        k,
+                        &format!("taskbar-group-{}", widget.id),
+                        crate::i18n::tr("account-group"),
+                        None,
+                        labels,
+                        selected,
+                        false,
+                        Self::h(cx, move |this, choice: usize, _, cx| {
+                            let group = choices.get(choice).cloned().flatten();
+                            this.update_widgets::<Taskbar>(cx, |widgets| {
+                                if let Some(widget) = widgets.get_mut(index) {
+                                    widget.all_accounts = false;
+                                    widget.account_group = group.clone();
+                                }
+                            });
+                        }),
+                    )],
+                ));
+            }
+        }
+        let options = widget_options(&widget);
+        let widget_id = &widget.id;
+        let supports_pace = widget.supports_pace_percentage();
+        let supports_account_count = widget.supports_account_count();
+        let toggle_row = |k: &mut Kit, toggle: WidgetToggle| {
+            kit::toggle_row(
+                k,
+                format!("taskbar-{widget_id}-{}", toggle.id),
+                crate::i18n::tr(toggle.title),
+                Some(crate::i18n::tr(toggle.description).into()),
+                toggle.value,
+                Self::widget_option_handler(cx, index, toggle.set),
+            )
+        };
+
+        let pace_options = |k: &mut Kit, color: WidgetToggle, reserve_positive: bool| {
+            let color = toggle_row(k, color);
+            let sign = kit::dropdown_row(
+                k,
+                &format!("taskbar-{widget_id}-pace-sign"),
+                crate::i18n::tr("taskbar-pace-sign"),
+                None,
+                kit::options(&[
+                    crate::i18n::tr("taskbar-pace-sign-deficit"),
+                    crate::i18n::tr("taskbar-pace-sign-reserve"),
+                ]),
+                usize::from(reserve_positive),
+                false,
+                Self::widget_option_handler(cx, index, |widget, choice| {
+                    widget.pace_reserve_positive = choice == 1;
+                }),
+            );
+            div()
+                .flex()
+                .flex_col()
+                .child(color)
+                .child(div().px(px(kit::ROW_PADDING_X)).child(kit::divider(k)))
+                .child(sign)
+                .into_any_element()
+        };
         body.push(kit::card_of(k, |k| {
             options
                 .into_iter()
-                .map(|option| match option {
-                    WidgetOption::Toggle(toggle) => {
-                        let set = toggle.set;
-                        kit::toggle_row(
-                            k,
-                            format!("taskbar-{widget_id}-{}", toggle.id),
-                            crate::i18n::tr(toggle.title),
-                            Some(crate::i18n::tr(toggle.description).into()),
-                            toggle.value,
-                            Self::h(cx, move |this, value: bool, _, cx| {
-                                this.update_widgets::<Taskbar>(cx, |widgets| {
-                                    if let Some(widget) = widgets.get_mut(index) {
-                                        set(widget, value);
-                                    }
-                                })
-                            }),
-                        )
-                    }
-                    WidgetOption::Reset(reset) => kit::dropdown_row(
+                .filter_map(|option| match option {
+                    WidgetOption::Toggle(toggle) => Some(toggle_row(k, toggle)),
+                    WidgetOption::AccountCount(toggle) => kit::collapsible(
+                        k,
+                        fx::key(("taskbar-account-count", widget_id)),
+                        supports_account_count,
+                        |k| toggle_row(k, toggle),
+                    ),
+                    WidgetOption::PacePercentage(toggle) => kit::collapsible(
+                        k,
+                        fx::key(("taskbar-pace-percentage", widget_id)),
+                        supports_pace,
+                        |k| toggle_row(k, toggle),
+                    ),
+                    WidgetOption::PaceOptions {
+                        color,
+                        reserve_positive,
+                    } => kit::collapsible(
+                        k,
+                        fx::key(("taskbar-pace-options", widget_id)),
+                        supports_pace && widget.show_pace_percentage,
+                        |k| pace_options(k, color, reserve_positive),
+                    ),
+                    WidgetOption::Reset(reset) => Some(kit::dropdown_row(
                         k,
                         &format!("taskbar-{widget_id}-reset"),
                         crate::i18n::tr("taskbar-reset-time"),
@@ -537,18 +750,13 @@ impl SettingsWindow {
                         ]),
                         reset.index(),
                         false,
-                        Self::h(cx, move |this, choice: usize, _, cx| {
-                            let reset = TaskbarResetDisplay::ALL
+                        Self::widget_option_handler(cx, index, |widget, choice| {
+                            widget.reset = TaskbarResetDisplay::ALL
                                 .get(choice)
                                 .copied()
                                 .unwrap_or_default();
-                            this.update_widgets::<Taskbar>(cx, |widgets| {
-                                if let Some(widget) = widgets.get_mut(index) {
-                                    widget.reset = reset;
-                                }
-                            })
                         }),
-                    ),
+                    )),
                 })
                 .collect()
         }));

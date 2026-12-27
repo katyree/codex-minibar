@@ -25,11 +25,10 @@ use gpui::{
 
 use crate::{
     quota::limits::LimitWindow,
-    surfaces::notifications::{LimitAlert, LimitFocus, Notification, NotificationKind, Progress},
+    surfaces::notifications::{LimitAlert, Notification, NotificationKind, Progress},
     ui::popup_window::{
         capitalize_plan_name, format_reset_in,
-        model::{interval_tick_count, limit_card_presentation, limit_labels},
-        navigation::{PopupSection, popup_sections},
+        model::{interval_tick_count, limit_card_presentation},
     },
 };
 
@@ -75,6 +74,8 @@ const BUTTON_HEIGHT: f32 = 28.0;
 const SECTION_GAP: f32 = 12.0;
 /// Popup limit card: the compact single row.
 const LIMIT_CARD: f32 = 44.0;
+/// Family header above a grouped quota pair: 2 px top padding plus 16 px caption line.
+const GROUP_HEADER: f32 = 18.0;
 const ENTER: Duration = Duration::from_millis(360);
 const EXIT: Duration = Duration::from_millis(220);
 const TICK: Duration = Duration::from_millis(100);
@@ -214,31 +215,6 @@ fn refills(kind: NotificationKind) -> bool {
     matches!(kind, NotificationKind::Reset | NotificationKind::Success)
 }
 
-/// `(title, window, focused)` of every quota card, in popup order.
-fn quota_rows(alert: &LimitAlert) -> Vec<(String, &LimitWindow, bool)> {
-    let kind = alert.provider.kind();
-    let limits = &alert.limits;
-    let (monthly, five_hour, secondary) = limit_labels(kind);
-    let secondary = limits
-        .secondary_limit_name
-        .as_deref()
-        .map(str::trim)
-        .filter(|name| !name.is_empty())
-        .unwrap_or(secondary);
-    popup_sections(kind, limits, false)
-        .into_iter()
-        .filter_map(|section| {
-            let (title, window, focus) = match section {
-                PopupSection::Monthly => (monthly, &limits.secondary, LimitFocus::Secondary),
-                PopupSection::FiveHour => (five_hour, &limits.primary, LimitFocus::Primary),
-                PopupSection::Weekly => (secondary, &limits.secondary, LimitFocus::Secondary),
-                _ => return None,
-            };
-            Some((title.to_uppercase(), window, focus == alert.focus))
-        })
-        .collect()
-}
-
 /// Wrapped line count of `body` at the card's text width, as the text
 /// element will lay it out.
 fn body_lines(window: &Window, body: &str, width: f32, family: &SharedString) -> usize {
@@ -376,8 +352,14 @@ impl ToastHost {
             height += PROGRESS_GAP + components::PROGRESS_TRACK_HEIGHT;
         }
         if let Some(alert) = alert {
-            let rows = quota_rows(alert).len() as f32;
-            height += SECTION_GAP + LINE + rows * (palette.card_gap + LIMIT_CARD);
+            let group = alert.quota_group();
+            let header = if group.header.is_some() {
+                palette.card_gap + GROUP_HEADER
+            } else {
+                0.0
+            };
+            let rows = group.rows.len() as f32;
+            height += SECTION_GAP + LINE + header + rows * (palette.card_gap + LIMIT_CARD);
         }
         (height, summary_height)
     }
@@ -947,7 +929,10 @@ impl ToastHost {
             text = text.child(
                 components::body(notification.body.clone(), palette.text_secondary)
                     .mt(px(BODY_GAP))
-                    .line_clamp(BODY_MAX_LINES),
+                    // Explicit newlines can exceed GPUI's soft-wrap limit.
+                    .max_h(px(LINE * BODY_MAX_LINES as f32))
+                    .line_clamp(BODY_MAX_LINES)
+                    .text_ellipsis(),
             );
         }
         let summary = notification.summary.as_deref();
@@ -1088,6 +1073,7 @@ impl ToastHost {
                 offset: point(px(0.0), px(SHADOW_OFFSET)),
                 blur_radius: px(SHADOW_BLUR),
                 spread_radius: px(0.0),
+                inset: false,
             }])
             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                 this.set_hovered(id, *hovered, cx);
@@ -1109,8 +1095,8 @@ impl ToastHost {
                     this.dismiss(id, cx);
                 }),
             )
-            // The summary follows the height glide instead of spilling past it.
-            .when(summary.is_some(), |card| card.overflow_hidden())
+            // Clip all content while the card glides to its measured height.
+            .overflow_hidden()
             .child(content)
             .child(close)
             .into_any_element()
@@ -1175,19 +1161,29 @@ fn quota_section(
     prefs: DisplayPrefs,
     palette: &Palette,
 ) -> Div {
+    let group = alert.quota_group();
+    let header = group.header.as_ref().map(|(family, title)| {
+        components::limit_group_header(*family, title, prefs.colored_icons, palette)
+            .h(px(GROUP_HEADER))
+    });
     div()
         .mt(px(SECTION_GAP))
         .flex()
         .flex_col()
         .gap(px(palette.card_gap))
         .child(provider_heading(alert, prefs, palette))
-        .children(
-            quota_rows(alert)
-                .into_iter()
-                .map(|(title, window, focused)| {
-                    limit_card(title, window, focused, kind, age, prefs, palette)
-                }),
-        )
+        .children(header)
+        .children(group.rows.into_iter().map(|row| {
+            limit_card(
+                row.title.to_uppercase(),
+                row.window,
+                row.focused,
+                kind,
+                age,
+                prefs,
+                palette,
+            )
+        }))
 }
 
 /// Driver mark, name and plan, with the account on the right.
@@ -1373,11 +1369,15 @@ fn host_rect(popup_left: Option<i32>) -> super::win32::Rect {
 
 /// Shows `notification`, creating the host on first use. Runs on the GPUI
 /// thread from the command loop, outside any window borrow.
-pub(super) fn post(notification: Notification, popup: &WindowHandle<PopupRoot>, cx: &mut AsyncApp) {
+pub(super) async fn post(
+    notification: Notification,
+    popup: &WindowHandle<PopupRoot>,
+    cx: &mut AsyncApp,
+) {
     let handle = match HOST.with(|slot| *slot.borrow()) {
         Some(handle) => handle,
         None => {
-            let Some(handle) = open_host(*popup, cx) else {
+            let Some(handle) = open_host(*popup, cx).await else {
                 return;
             };
             HOST.with(|slot| *slot.borrow_mut() = Some(handle));
@@ -1414,7 +1414,10 @@ pub(super) fn post(notification: Notification, popup: &WindowHandle<PopupRoot>, 
     let _ = appear;
 }
 
-fn open_host(popup: WindowHandle<PopupRoot>, cx: &mut AsyncApp) -> Option<WindowHandle<ToastHost>> {
+async fn open_host(
+    popup: WindowHandle<PopupRoot>,
+    cx: &mut AsyncApp,
+) -> Option<WindowHandle<ToastHost>> {
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds {
             origin: point(px(0.0), px(0.0)),
@@ -1431,17 +1434,20 @@ fn open_host(popup: WindowHandle<PopupRoot>, cx: &mut AsyncApp) -> Option<Window
         window_background: WindowBackgroundAppearance::Transparent,
         app_id: None,
         window_min_size: None,
-        window_max_size: None,
         window_decorations: None,
         tabbing_identifier: None,
+        // Toasts never take focus; keep their slide animations at full refresh rate.
+        inactive_frame_interval: None,
+        ..Default::default()
     };
-    let handle = match cx.update(|cx| {
-        cx.open_window(options, |window, cx| {
+    let handle = match cx
+        .open_window(options, move |window, cx| {
             cx.new(|cx| ToastHost::new(popup, window, cx))
         })
-    }) {
-        Ok(Ok(handle)) => handle,
-        Ok(Err(error)) | Err(error) => {
+        .await
+    {
+        Ok(handle) => handle,
+        Err(error) => {
             eprintln!("could not create the notification window: {error:#}");
             return None;
         }

@@ -92,6 +92,14 @@ impl ProviderId {
         self.id
     }
 
+    pub fn account_group(self) -> Option<String> {
+        labels().get(self.id).and_then(|label| label.group.clone())
+    }
+
+    pub fn is_standalone(self) -> bool {
+        labels().get(self.id).is_some_and(|label| label.standalone)
+    }
+
     pub fn is_primary(self) -> bool {
         self.id == self.kind.id()
     }
@@ -165,6 +173,8 @@ pub struct Badge {
 struct InstanceLabel {
     kind: ProviderKind,
     name: String,
+    group: Option<String>,
+    standalone: bool,
     badge: Option<Badge>,
     /// Tracked OpenCode Go keys, in settings order, with their display names.
     keys: Vec<(String, String)>,
@@ -224,6 +234,8 @@ pub fn publish(instances: &[ProviderInstance]) {
                 InstanceLabel {
                     kind: instance.driver,
                     name: instance.display_name(),
+                    group: instance.group_name().map(str::to_owned),
+                    standalone: instance.is_standalone(),
                     badge: shares_driver(instance, instances).then(|| instance.badge()),
                     keys: instance
                         .opencode
@@ -361,15 +373,35 @@ impl Default for InstanceSource {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ProviderInstance {
+    /// T3 Code instance currently backed by this login. Local IDs stay stable.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub t3_id: Option<String>,
+    /// External accent for Auto. Keep the user's color choice independent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub t3_accent: Option<u32>,
     pub id: String,
     pub driver: ProviderKind,
     pub name: String,
+    /// Names are scoped to a driver. Empty puts this account in the driver's
+    /// default shared group unless `standalone` is set.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub account_group: String,
+    /// Keeps this account separate from the driver's default shared group.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub standalone: bool,
     pub enabled: bool,
     /// Empty derives the badge from the name.
     pub badge: String,
     pub badge_color: BadgeColor,
     pub show_on_home: bool,
+    /// Shows this account as its own block on Home even while it belongs to a
+    /// multi-account group whose combined overview is also available.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub show_individually_on_home: bool,
     pub auto_activation: bool,
+    /// Secondary 5-hour pool auto-activation (Antigravity's Claude + GPT pool).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto_activation_secondary: bool,
     /// Spend a banked reset credit shortly before it expires so it is not
     /// lost. The lead time is the global `Settings::auto_reset_lead`.
     pub auto_reset: bool,
@@ -398,6 +430,9 @@ pub struct ProviderInstance {
     /// OpenCode Go key identities; the key material lives in protected storage.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub opencode: Option<OpenCodeKeys>,
+    /// Model queried when reading Groq rate-limit headers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub groq_model: Option<String>,
     /// Advanced when this instance's credential changes so queued results from
     /// the replaced worker are rejected.
     pub credentials_revision: u64,
@@ -421,17 +456,65 @@ impl Default for ProviderInstance {
     }
 }
 
+/// Grouping state of one provider account within its driver.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AccountGroupKind<'a> {
+    /// Included in the driver's default shared group (automatic Overview at 2+ accounts).
+    Shared,
+    /// Kept separate as a standalone tab and excluded from the default shared group.
+    Standalone,
+    /// Member of an explicit named group scoped to the driver.
+    Named(&'a str),
+}
+
 impl ProviderInstance {
+    pub fn group_kind(&self) -> AccountGroupKind<'_> {
+        let name = self.account_group.trim();
+        if !name.is_empty() {
+            AccountGroupKind::Named(name)
+        } else if self.standalone {
+            AccountGroupKind::Standalone
+        } else {
+            AccountGroupKind::Shared
+        }
+    }
+
+    pub fn group_name(&self) -> Option<&str> {
+        match self.group_kind() {
+            AccountGroupKind::Named(name) => Some(name),
+            AccountGroupKind::Shared | AccountGroupKind::Standalone => None,
+        }
+    }
+
+    pub fn is_standalone(&self) -> bool {
+        matches!(self.group_kind(), AccountGroupKind::Standalone)
+    }
+
+    pub fn same_group(&self, other: &Self) -> bool {
+        self.driver == other.driver
+            && match (self.group_kind(), other.group_kind()) {
+                (AccountGroupKind::Shared, AccountGroupKind::Shared) => true,
+                (AccountGroupKind::Named(a), AccountGroupKind::Named(b)) => a == b,
+                _ => false,
+            }
+    }
+
     pub fn primary(driver: ProviderKind) -> Self {
         Self {
+            t3_id: None,
+            t3_accent: None,
             id: driver.id().into(),
             driver,
             name: driver.display_name().into(),
+            account_group: String::new(),
+            standalone: false,
             enabled: false,
             badge: String::new(),
             badge_color: BadgeColor::Auto,
             show_on_home: true,
+            show_individually_on_home: false,
             auto_activation: false,
+            auto_activation_secondary: false,
             auto_reset: false,
             usage_stats: true,
             in_usage_overview: true,
@@ -446,6 +529,7 @@ impl ProviderInstance {
                 ..OpenRouterAccount::legacy()
             }),
             opencode: (driver == ProviderKind::OpenCodeGo).then(OpenCodeKeys::legacy),
+            groq_model: None,
             credentials_revision: 0,
         }
     }
@@ -489,7 +573,10 @@ impl ProviderInstance {
     pub fn badge(&self) -> Badge {
         Badge {
             text: badge_text(&self.badge, &self.display_name()),
-            color: self.badge_color,
+            color: match (self.badge_color, self.t3_accent) {
+                (BadgeColor::Auto, Some(rgb)) => BadgeColor::Custom(rgb),
+                (color, _) => color,
+            },
         }
     }
 
@@ -567,6 +654,7 @@ impl ProviderInstance {
                 .as_ref()
                 .map(|account| account.api_key_ids.clone()),
             self.opencode.as_ref().map(|keys| keys.key_ids.clone()),
+            self.groq_model.clone(),
             self.credentials_revision,
         )
     }
@@ -616,6 +704,12 @@ impl ProviderInstance {
             && self.auto_activation
         {
             self.auto_activation = false;
+            changed = true;
+        }
+        if !crate::providers::registry::descriptor(self.driver).supports_secondary_activation
+            && self.auto_activation_secondary
+        {
+            self.auto_activation_secondary = false;
             changed = true;
         }
         if !Capabilities::of(self).auto_reset && self.auto_reset {
@@ -806,6 +900,7 @@ pub struct Capabilities {
     pub limits: bool,
     pub usage_stats: bool,
     pub auto_activation: bool,
+    pub auto_activation_secondary: bool,
     pub auto_reset: bool,
     pub sign_in: bool,
     pub config_folder: bool,
@@ -816,6 +911,7 @@ pub struct Capabilities {
 pub enum Capability {
     UsageStats,
     AutoActivation,
+    AutoActivationSecondary,
     AutoReset,
     SignIn,
     ConfigFolder,
@@ -836,6 +932,7 @@ impl Capabilities {
             limits: true,
             usage_stats: descriptor.usage_stats.is_supported() && !manual && !shared_local_history,
             auto_activation: descriptor.supports_activation && !manual,
+            auto_activation_secondary: descriptor.supports_secondary_activation && !manual,
             auto_reset: descriptor.banked_resets
                 != crate::providers::registry::BankedResets::Unsupported
                 && !manual,
@@ -846,13 +943,17 @@ impl Capabilities {
     }
 
     pub fn limits_only(self) -> bool {
-        !self.usage_stats && !self.auto_activation && !self.sign_in
+        !self.usage_stats
+            && !self.auto_activation
+            && !self.auto_activation_secondary
+            && !self.sign_in
     }
 
     pub fn has(self, capability: Capability) -> bool {
         match capability {
             Capability::UsageStats => self.usage_stats,
             Capability::AutoActivation => self.auto_activation,
+            Capability::AutoActivationSecondary => self.auto_activation_secondary,
             Capability::AutoReset => self.auto_reset,
             Capability::SignIn => self.sign_in,
             Capability::ConfigFolder => self.config_folder,
@@ -879,7 +980,7 @@ impl Capabilities {
                 crate::i18n::tr("opencode-s-local-history-is-tracked-by-the-first-opencode-instanc")
             }
             Capability::UsageStats => crate::i18n::tr("this-provider-has-no-local-usage-history"),
-            Capability::AutoActivation => {
+            Capability::AutoActivation | Capability::AutoActivationSecondary => {
                 crate::i18n::tr("this-provider-has-no-session-window-to-start")
             }
             Capability::AutoReset => crate::i18n::tr("this-provider-has-no-banked-resets"),
@@ -890,9 +991,48 @@ impl Capabilities {
     }
 }
 
+/// Enabled-instance masks for combination tests: every subset of the first
+/// 12 instances, and for all of them each one alone, every pair, all but one
+/// or two, all and none. Testing every subset of every instance doubles the
+/// run time with each provider added.
+#[cfg(test)]
+pub(crate) fn test_masks(count: usize) -> Vec<u32> {
+    test_masks_with(count, 12)
+}
+
+/// [`test_masks`] with every subset of only the first `exhaustive` slots, for
+/// tests that do more work per mask.
+#[cfg(test)]
+pub(crate) fn test_masks_with(count: usize, exhaustive: usize) -> Vec<u32> {
+    assert!(count < 32);
+    let all = (1_u32 << count) - 1;
+    let mut masks = std::collections::BTreeSet::new();
+    masks.extend(0..(1_u32 << count.min(exhaustive)));
+    for first in 0..count {
+        for second in first..count {
+            let pair = (1 << first) | (1 << second);
+            masks.insert(pair);
+            masks.insert(all & !pair);
+        }
+    }
+    masks.insert(all);
+    masks.into_iter().collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_masks_cover_singles_pairs_all_and_none() {
+        let masks = test_masks(20);
+        let all = (1_u32 << 20) - 1;
+        for must in [0, all, 1 << 19, (1 << 3) | (1 << 18), all & !(1 << 17)] {
+            assert!(masks.contains(&must), "{must:b}");
+        }
+        assert!(masks.len() < 5_000);
+        assert_eq!(test_masks(5).len(), 32);
+    }
 
     #[test]
     fn badges_use_initials_or_first_letters_and_honor_overrides() {
@@ -1028,5 +1168,24 @@ mod tests {
         publish(&[primary, work]);
         assert_eq!(solo.badge().unwrap().text, "WO");
         assert_eq!(solo.qualified_name(), "Kiro \u{00b7} Work");
+    }
+
+    #[test]
+    fn antigravity_auto_activation_pools_default_off_and_non_agy_secondary_normalizes_off() {
+        let primary = ProviderInstance::primary(ProviderKind::Antigravity);
+        assert!(!primary.auto_activation);
+        assert!(!primary.auto_activation_secondary);
+        let extra = ProviderInstance::new(ProviderKind::Antigravity, "Work");
+        assert!(!extra.auto_activation);
+        assert!(!extra.auto_activation_secondary);
+
+        let caps = Capabilities::of(&primary);
+        assert!(caps.auto_activation);
+        assert!(caps.auto_activation_secondary);
+
+        let mut codex = ProviderInstance::primary(ProviderKind::Codex);
+        codex.auto_activation_secondary = true;
+        assert!(codex.normalize());
+        assert!(!codex.auto_activation_secondary);
     }
 }

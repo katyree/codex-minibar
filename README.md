@@ -42,6 +42,8 @@ Download Windows builds from [this fork's releases](https://github.com/katyree/c
 
 This fork tracks weekly subscription usage for the personal agent at [muse.ai](https://muse.ai/). Enable **Muse** under **Settings → Providers** to show the percentage and reset time in the popup and tray.
 
+**Muse Code** is Meta's separate CLI provider. Existing **Muse** settings stay connected to muse.ai. Enable **Muse Code** separately if you use the CLI.
+
 On Windows, use the [local Chrome extension](chrome-extension/README.md) to connect your existing Muse sign-in. Chrome keeps the session cookie and sends the quota numbers directly to Minibar. The extension is included in this repository and attached as a ZIP to releases.
 
 Existing manual credentials are kept in protected storage and resume being used if you unregister the Chrome connection. Muse quota tracking depends on the website's subscription request and may need an update if Muse changes it.
@@ -62,13 +64,23 @@ Codex Minibar reads quota data from locally authenticated provider sessions and 
 
 Click the tray icon for a native popup with the current plan, five-hour and weekly windows,
 credits, reset countdowns and usage pace of every enabled provider: Codex, Claude, Cursor,
-OpenCode Zen, OpenCode Go, OpenRouter, Antigravity, Grok, Kiro, Command Code, and Freebuff. Providers are
+OpenCode Zen, OpenCode Go, OpenRouter, Antigravity, Grok, Kiro, Command Code, Freebuff, Muse Code,
+GitHub Copilot, Z.ai, Kimi, DeepSeek, Zed and Groq. Providers are
 enabled independently in **Settings → Providers** and refresh independently. Antigravity, Grok,
 Kiro and Command Code show subscription quota rather than unrelated API billing.
+
+Providers marked **Beta** in Settings (OpenCode Zen, OpenCode Go, Copilot, Z.ai, Kimi, DeepSeek,
+Zed and Groq) are new or rarely tested against real accounts. The Copilot, Z.ai, Kimi, DeepSeek,
+Zed and Groq marks and several quota conventions follow
+[CodexBar](https://github.com/steipete/CodexBar); please
+[report](https://github.com/vertopolkaLF/codex-minibar/issues) anything that looks wrong.
 
 Freebuff shows your daily hours, reset time, and wallet balance. Enable Freebuff
 in **Settings → Providers** after signing in to Freebuff Desktop or the CLI.
 On Linux, use the CLI when Desktop stores its sign-in in the system keyring.
+
+Muse Code shows your plan, five-hour and weekly usage with reset times, and daily token history
+by model. Run `muse login`, then enable Muse Code in **Settings → Providers**.
 
 ### Several accounts and your own Home
 
@@ -132,8 +144,15 @@ See spending per key and manage OpenRouter API keys from the popup's OpenRouter 
   remaining or used percentage. Use several icons for several providers.
 - Taskbar widgets drawn inside the Windows taskbar beside the clock, in the taskbar's own style:
   a weather-button glance, progress rings, nested rings, dials, bars or level
-  meters, with a pace mark on the graphics. Hover one for a flyout with every quota and its reset
-  time; click it to open the popup on Home or that provider's tab, at that end of the taskbar.
+  meters, with a pace mark on the graphics. Hover to see your selected quotas and their reset
+  times. Click to open the popup on Home or that provider's tab, at that end of the taskbar.
+  Under **Content**, enable **Show pace percentage** to see how far usage is above or below
+  an even pace. By default, `72% +23%` means 72% remains and you've used 23 percentage points
+  more than expected. **Pace sign** lets you use + for a reserve instead. **Color pace indicator**
+  adds a red mark for a deficit or green for a reserve. The hover card explains the difference
+  for each visible quota even when the taskbar is too crowded to show the extra number.
+  The option works with or without **Show percentages** and is unavailable for dials, widgets that combine
+  accounts and OpenCode Go-only widgets. OpenCode Go reports a reset time but no window length.
   With several accounts of one provider, **Combine all accounts** turns a widget into their
   total: each quota shows the average left and how many accounts still have some, and the
   flyout says when the next spent account comes back.
@@ -197,7 +216,37 @@ row is sized from the reported grant or the plan's published allowance, so an un
 shows only the rolling windows. Usage statistics come from the CLI's local session logs in
 `~/.commandcode/projects`, using the credit cost the CLI recorded for each response; transcripts
 written by CLI versions that did not record token usage contribute nothing.
+For Muse Code, run `muse login`; Minibar reads the device sign-in token from
+`~/.config/muse/auth.json` (or `MUSE_AUTH_PATH`), falling back to the CLI's
+`ai.meta.dev.credentials` item in Windows Credential Manager or the Secret Service keyring, and
+sends it only to `POST https://api.meta.ai/muse-code/key`, the CLI's own subscription request. The
+inference key in that response is discarded. Meta omits the windows while the five-hour window is
+idle, so they then show as unknown rather than 0%. Usage statistics come from the CLI's local
+session logs in `~/.local/share/muse/sessions` (or `MUSE_SESSIONS_DIR`); Muse models have no public
+API price, so they count tokens without an estimated cost.
 Browser-session access is not used.
+
+The Beta providers read:
+
+- **GitHub Copilot:** premium-request (or completions on Copilot Free) and chat quotas from an
+  editor extension sign-in (`github-copilot/apps.json` or `hosts.json`), the GitHub CLI (`gh`)
+  sign-in, or a GitHub token saved in Settings.
+- **Z.ai:** the 5-hour, weekly and MCP quotas of a GLM Coding Plan from `api.z.ai` or
+  `open.bigmodel.cn` (falling back to the BigModel prepaid balance when no Coding Plan exists),
+  using a saved API key, `Z_AI_API_KEY` / `BIGMODEL_API_KEY` / `ZHIPU_API_KEY` / `GLM_API_KEY`,
+  or local BigModel relay key files.
+- **Kimi:** the 5-hour, weekly and monthly Kimi Code quotas from `api.kimi.com` or `api.kimi.ai`,
+  using a Kimi Code API key (or `KIMI_CODE_API_KEY`) or a read-only Kimi Code CLI credential
+  (`~/.kimi-code/credentials/kimi-code.json`).
+- **DeepSeek:** the API balance, with an API key (or `DEEPSEEK_API_KEY` / `DEEPSEEK_KEY`).
+- **Zed:** edit predictions used this billing period and the plan, from the Zed editor's own
+  sign-in (Windows Credential Manager or the Linux login keyring). Sign in from Zed first.
+- **Groq:** per-model daily request and per-minute token rate-limit headers from GroqCloud
+  (`api.groq.com`), using an API key (or `GROQ_API_KEY`). Reading headers sends a minimal
+  `max_completion_tokens: 1` request, so the default refresh interval is 30 minutes.
+
+Pasted keys and tokens are encrypted like other saved credentials and never written to the
+settings file. Each keyed provider supports several accounts.
 
 ### Add another OpenCode Go key
 

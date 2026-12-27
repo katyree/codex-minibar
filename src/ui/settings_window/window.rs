@@ -9,9 +9,9 @@ use std::{
 
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, FocusHandle, Focusable, FontWeight,
-    InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render, ScrollHandle,
-    ScrollWheelEvent, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window,
-    WindowControlArea, div, point, prelude::FluentBuilder, px,
+    InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render, ScrollEvent,
+    ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Task,
+    Transformation, Window, WindowControlArea, div, point, prelude::FluentBuilder, px, radians,
 };
 
 use super::widget_list::ListEditor;
@@ -32,6 +32,7 @@ use crate::ui::gui::{
 };
 use crate::update::UpdatePhase;
 
+const T3_SECTION: &str = "providers-t3";
 const SIDEBAR_WIDTH: f32 = 264.0;
 /// The sidebar narrows to this width in the minimum-size window.
 const SIDEBAR_MIN_WIDTH: f32 = 208.0;
@@ -170,7 +171,7 @@ impl SettingsWindow {
         });
         crate::app::hotkey::set_suspended(false);
         let focus = cx.focus_handle();
-        window.focus(&focus);
+        window.focus(&focus, cx);
         let updates = Arc::clone(&state.updates);
         // Update state and the log tail are polled while the window lives.
         let poll = cx.spawn(async move |this, cx| {
@@ -206,8 +207,8 @@ impl SettingsWindow {
         });
         Self {
             update_phase: state.updates.snapshot(),
-            live: LiveProviderData::from_limits(&state.current_limits()),
-            backdrop: super::backdrop::Backdrop::install(window),
+            live: LiveProviderData::from_limits(&state.current_limits().for_display()),
+            backdrop: super::backdrop::Backdrop::install(window, super::WINDOW_MAX_SIZE),
             state,
             settings,
             kit: Kit::default(),
@@ -232,7 +233,7 @@ impl SettingsWindow {
             status_revision: 0,
             language: crate::i18n::current_language(),
             provider_dialog: None,
-            expanded: HashSet::new(),
+            expanded: HashSet::from([T3_SECTION.to_owned()]),
             notice: None,
             notice_task: None,
             log: SharedString::default(),
@@ -351,9 +352,10 @@ impl SettingsWindow {
             .unwrap_or_default()
     }
 
-    pub(super) fn focus_input(&self, id: &str, window: &mut Window, cx: &App) {
+    pub(super) fn focus_input(&self, id: &str, window: &mut Window, cx: &mut gpui::App) {
         if let Some(input) = self.inputs.get(id) {
-            window.focus(&input.focus_handle(cx));
+            let focus = input.focus_handle(cx);
+            window.focus(&focus, cx);
         }
     }
 
@@ -759,7 +761,7 @@ impl SettingsWindow {
 
     fn providers_sidebar(&mut self, k: &mut Kit, cx: &mut Context<Self>) -> AnyElement {
         let instances = self.settings.instances.clone();
-        let (enabled, disabled) = provider_nav_order(&instances);
+        let (enabled, disabled, synced) = provider_nav_order(&instances);
         let selected = match self.page {
             Page::Provider(provider) => Some(provider),
             _ => None,
@@ -775,9 +777,74 @@ impl SettingsWindow {
             list = list.child(self.provider_nav_item(k, instance, &instances, selected, cx));
         }
         list = list.children(Self::nav_indicator(k, "providers", selected_index));
+        let open = self.is_expanded(T3_SECTION);
+        let turn = k.fx.toggle(fx::key(T3_SECTION), open, fx::NORMAL);
+        let height = k.fx.value(
+            fx::key("t3-provider-height"),
+            if open && !synced.is_empty() {
+                synced.len() as f32 * (NAV_ITEM_HEIGHT + NAV_ITEM_GAP) - NAV_ITEM_GAP
+            } else {
+                0.0
+            },
+            fx::NORMAL,
+        );
         let list = div()
             .flex()
             .flex_col()
+            .children(kit::collapsible(
+                k,
+                fx::key("t3-section"),
+                !synced.is_empty(),
+                |k| {
+                    let header = kit::hover_bg(
+                        k,
+                        div().id(T3_SECTION),
+                        kit::hover_key(T3_SECTION),
+                        gpui::transparent_black(),
+                        theme.subtle_hover,
+                    )
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .h(px(32.0))
+                    .px(px(14.0))
+                    .rounded(px(kit::CONTROL_RADIUS))
+                    .cursor_pointer()
+                    .text_size(px(13.0))
+                    .text_color(theme.text_secondary)
+                    .child("T3 Code")
+                    .child(
+                        icon("caret-right", 12.0, theme.text_secondary).with_transformation(
+                            Transformation::rotate(radians(std::f32::consts::FRAC_PI_2 * turn)),
+                        ),
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.set_expanded(T3_SECTION, !open);
+                        cx.notify();
+                    }));
+                    let index = synced
+                        .iter()
+                        .position(|i| Some(i.provider_id()) == selected);
+                    let mut rows = div().relative().flex().flex_col().gap(px(NAV_ITEM_GAP));
+                    for instance in synced {
+                        rows = rows
+                            .child(self.provider_nav_item(k, instance, &instances, selected, cx));
+                    }
+                    div()
+                        .flex()
+                        .flex_col()
+                        .child(header)
+                        .child(
+                            div().h(px(height)).overflow_hidden().child(
+                                rows.children(Self::nav_indicator(k, "t3-providers", index)),
+                            ),
+                        )
+                        .when(!enabled.is_empty() || !disabled.is_empty(), |el| {
+                            el.child(div().h(px(1.0)).mx(px(14.0)).my(px(10.0)).bg(theme.divider))
+                        })
+                        .into_any_element()
+                },
+            ))
             .child(list)
             .when(!disabled.is_empty(), |el| {
                 let tiles = disabled
@@ -1027,6 +1094,9 @@ impl SettingsWindow {
             trailing,
             on_click,
         );
+        if instance.t3_id.is_some() {
+            return item.into_any_element();
+        }
         // Drag within the same group to reorder.
         let dragged = DraggedProvider {
             id: instance.id.clone(),
@@ -1069,8 +1139,9 @@ impl SettingsWindow {
         } else {
             theme.glyph()
         };
-        let badge = crate::providers::instances::shares_driver(instance, instances)
-            .then(|| instance.badge());
+        let badge = (instance.t3_id.is_some()
+            || crate::providers::instances::shares_driver(instance, instances))
+        .then(|| instance.badge());
         let tile_id = format!("nav-provider-{}", instance.id);
         let (rest, target) = if is_selected {
             (theme.accent_soft, theme.accent_soft)
@@ -1141,7 +1212,13 @@ impl SettingsWindow {
             let group: Vec<_> = settings
                 .provider_ids()
                 .into_iter()
-                .filter(|provider| settings.is_enabled(*provider) == enabled)
+                .filter(|provider| {
+                    settings.is_enabled(*provider) == enabled
+                        && (!enabled
+                            || settings
+                                .instance(*provider)
+                                .is_some_and(|i| i.t3_id.is_none()))
+                })
                 .collect();
             settings.reorder_providers(from, to, &group);
         });
@@ -1196,12 +1273,7 @@ impl SettingsWindow {
     /// Turns GPUI's instant wheel jump into a glide. GPUI's own scroll
     /// listener on the same element runs first and has already moved the
     /// offset by the wheel delta; take that back and glide there instead.
-    fn on_page_wheel(
-        &mut self,
-        event: &ScrollWheelEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn on_page_wheel(&mut self, event: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
         let delta = f32::from(event.delta.pixel_delta(window.line_height()).y);
         if delta == 0.0 {
             return;
@@ -1209,7 +1281,7 @@ impl SettingsWindow {
         let offset = self.scroll.offset();
         let current = -(f32::from(offset.y) - delta);
         self.scroll.set_offset(point(offset.x, px(-current)));
-        let max = f32::from(self.scroll.max_offset().height).max(0.0);
+        let max = f32::from(self.scroll.max_offset().y).max(0.0);
         let base = match self.scroll_glide {
             Some(target) => target,
             None => {
@@ -1227,7 +1299,7 @@ impl SettingsWindow {
         let Some(target) = self.scroll_glide else {
             return;
         };
-        let target = target.min(f32::from(self.scroll.max_offset().height).max(0.0));
+        let target = target.min(f32::from(self.scroll.max_offset().y).max(0.0));
         let y =
             k.fx.value(fx::key("settings-page-scroll"), target, SCROLL_GLIDE);
         self.scroll
@@ -1260,7 +1332,7 @@ impl SettingsWindow {
             .size_full()
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
-            .on_scroll_wheel(cx.listener(Self::on_page_wheel))
+            .on_scroll(cx.listener(Self::on_page_wheel))
             .child(
                 div()
                     .flex()

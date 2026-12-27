@@ -152,24 +152,38 @@ fn unavailable_sample_has_clear_copy() {
 
 #[test]
 fn spend_donut_segments_cover_the_ring_with_gaps() {
+    use crate::usage::overview::UsageBucket;
+
+    let cursor = UsageBucket::Instance(id(ProviderKind::Cursor));
+    let claude = UsageBucket::Instance(id(ProviderKind::Claude));
+    let codex = UsageBucket::Instance(id(ProviderKind::Codex));
+    let ag_group = UsageBucket::Group {
+        driver: ProviderKind::Antigravity,
+        group_name: None,
+    };
+
     let segments = ui::donut_segments(
         &[
-            (id(ProviderKind::Cursor), 2_000_000),
-            (id(ProviderKind::Claude), 1_000_000),
-            (id(ProviderKind::Codex), 500_000),
+            (cursor.clone(), 2_000_000),
+            (claude, 1_000_000),
+            (codex.clone(), 500_000),
         ],
         3_500_000,
     );
     assert_eq!(segments.len(), 3);
-    assert_eq!(segments[0].0, Some(id(ProviderKind::Cursor)));
+    assert_eq!(segments[0].0, Some(cursor));
     // Each slice keeps half of a 2° gap on both ends.
     assert!((segments[0].1 - -89.0).abs() < 1e-3);
     let sweep: f32 = segments.iter().map(|(_, start, end)| end - start).sum();
     assert!((sweep - (360.0 - 6.0)).abs() < 1e-2);
     assert_eq!(ui::donut_segments(&[], 0), vec![(None, -90.0, 270.0)]);
     assert_eq!(
-        ui::donut_segments(&[(id(ProviderKind::Codex), 5)], 5),
-        vec![(Some(id(ProviderKind::Codex)), -90.0, 270.0)]
+        ui::donut_segments(&[(codex.clone(), 5)], 5),
+        vec![(Some(codex), -90.0, 270.0)]
+    );
+    assert_eq!(
+        ui::donut_segments(&[(ag_group.clone(), 10)], 10),
+        vec![(Some(ag_group), -90.0, 270.0)]
     );
 }
 
@@ -419,7 +433,7 @@ fn muse_free_plan_keeps_weekly_card_and_remaining_percentage() {
         ..Default::default()
     };
     assert_eq!(
-        popup_sections(ProviderKind::Muse, &limits, false),
+        popup_sections(ProviderKind::MuseAi, &limits, false),
         vec![PopupSection::Weekly]
     );
     assert_eq!(limits.secondary.remaining_percent(), Some(98));
@@ -1347,6 +1361,44 @@ fn freebuff_has_the_same_daily_limit_and_wallet_on_home_and_provider_tab() {
 }
 
 #[test]
+fn copilot_free_shows_both_premium_and_chat_cards() {
+    let limits = RateLimits {
+        plan_type: Some("Copilot Free".into()),
+        primary: LimitWindow {
+            used_percent: Some(25),
+            ..LimitWindow::default()
+        },
+        secondary: LimitWindow {
+            used_percent: Some(30),
+            ..LimitWindow::default()
+        },
+        ..RateLimits::default()
+    };
+    let cards = test_cards(
+        ProviderKind::Copilot,
+        true,
+        &limits,
+        &all_visible(),
+        PopupSurface::ProviderTab,
+        true,
+        false,
+        true,
+    );
+    assert!(cards.iter().any(|card| matches!(
+        card,
+        Card::Limit { title, window, .. }
+            if title == &crate::i18n::tr("premium-requests").to_uppercase()
+            && window.used_percent == Some(25)
+    )));
+    assert!(cards.iter().any(|card| matches!(
+        card,
+        Card::Limit { title, window, .. }
+            if title == &crate::i18n::tr("chat").to_uppercase()
+            && window.used_percent == Some(30)
+    )));
+}
+
+#[test]
 fn pager_slides_clear_both_pages_for_every_compact_and_wide_view_pair() {
     let views = std::iter::once(PopupView::Home)
         .chain(std::iter::once(PopupView::Usage))
@@ -1402,7 +1454,7 @@ fn every_enabled_instance_combination_has_matching_tabs() {
     let mut base = instance_fixture();
     base.add_instance(ProviderInstance::new(ProviderKind::Antigravity, "Work"));
     let count = base.instances.len();
-    for mask in 0..(1_u32 << count) {
+    for mask in crate::providers::instances::test_masks(count) {
         let mut settings = base.clone();
         for (index, instance) in settings.instances.iter_mut().enumerate() {
             instance.enabled = mask & (1 << index) != 0;
@@ -1419,7 +1471,10 @@ fn every_enabled_instance_combination_has_matching_tabs() {
             // Every enabled instance is shown by exactly one tab, and the
             // tab points at that instance's own snapshot.
             for provider in &enabled {
-                let showing = tabs.iter().filter(|tab| tab.shows(*provider)).count();
+                let showing = tabs
+                    .iter()
+                    .filter(|tab| tab_members(&ui.settings.instances, **tab).contains(provider))
+                    .count();
                 assert_eq!(showing, 1, "mask={mask} {mode:?} {provider:?}");
                 let tab = tab_for_provider(&ui, *provider).unwrap();
                 assert!(tab_members(&ui.settings.instances, tab).contains(provider));
@@ -1438,12 +1493,19 @@ fn every_enabled_instance_combination_has_matching_tabs() {
                         }
                     }
                     PopupView::Group(driver) => {
-                        assert!(mode.is_grouped());
+                        assert_eq!(mode, PopupTabMode::GroupedStacked);
                         assert!(ui.enabled_instances_of(*driver).len() > 1);
                         assert_eq!(
                             tab_members(&ui.settings.instances, *tab),
                             ui.enabled_instances_of(*driver)
                         );
+                    }
+                    PopupView::Accounts(anchor) => {
+                        assert_eq!(mode, PopupTabMode::GroupedSwitcher);
+                        let members = tab_members(&ui.settings.instances, *tab);
+                        assert!(members.len() > 1);
+                        assert_eq!(members[0], *anchor);
+                        assert_eq!(members, ui.enabled_instances_of(anchor.kind()));
                     }
                     PopupView::Home | PopupView::Usage => panic!("not a provider tab"),
                 }
@@ -1457,7 +1519,10 @@ fn every_enabled_instance_combination_has_matching_tabs() {
                         .collect::<Vec<_>>()
                 );
             }
-            assert_eq!(show_provider_tabs(&ui), tabs.len() > 1);
+            assert_eq!(
+                show_provider_tabs(&ui),
+                tabs.len() > 1 || matches!(tabs.first(), Some(PopupView::Accounts(_)))
+            );
             // Tabs keep the shared instance order.
             assert!(
                 tabs.windows(2)
@@ -1465,6 +1530,98 @@ fn every_enabled_instance_combination_has_matching_tabs() {
             );
         }
     }
+}
+
+#[test]
+fn named_accounts_exclude_work_and_keep_separate_driver_scopes() {
+    let mut settings = instance_fixture();
+    for instance in &mut settings.instances {
+        instance.enabled = matches!(instance.driver, ProviderKind::Codex | ProviderKind::Claude);
+        if instance.enabled && instance.id != "claude-work" {
+            instance.account_group = "Personal".into();
+        }
+    }
+    let work = ProviderId::new(ProviderKind::Claude, "claude-work");
+    let personal = ProviderId::new(ProviderKind::Codex, "codex-personal");
+    let main = id(ProviderKind::Codex);
+    for mode in PopupTabMode::ALL.iter().copied() {
+        settings.popup_tab_mode = mode;
+        let ui = ui_from(&settings);
+        let group = PopupView::Accounts(main);
+        assert_eq!(provider_tabs(&ui).len(), 3);
+        assert_eq!(tab_for_provider(&ui, work), Some(PopupView::Provider(work)));
+        assert_eq!(tab_for_provider(&ui, personal), Some(group));
+        assert_eq!(
+            tab_members(&settings.instances, group),
+            vec![main, personal]
+        );
+        assert_eq!(visible_home_widgets(&ui, false).len(), 3);
+    }
+    let mut second = ProviderInstance::new(ProviderKind::Codex, "Team");
+    second.account_group = "Team".into();
+    let team = settings.add_instance(second);
+    let ui = ui_from(&settings);
+    // A single-account group renders as a normal Provider tab without Overview.
+    assert_eq!(tab_for_provider(&ui, team), Some(PopupView::Provider(team)));
+    assert_eq!(
+        tab_members(&settings.instances, PopupView::Accounts(main)),
+        vec![main, personal]
+    );
+    settings.instance_mut(main).unwrap().enabled = false;
+    let ui = ui_from(&settings);
+    assert_eq!(
+        tab_for_provider(&ui, personal),
+        Some(PopupView::Provider(personal))
+    );
+    assert_eq!(tab_for_provider(&ui, main), None);
+}
+
+#[test]
+fn shared_group_defaults_standalone_opt_out_and_independent_home_widgets() {
+    let mut settings = Settings::default();
+    let main = id(ProviderKind::Codex);
+    settings.instance_mut(main).unwrap().enabled = true;
+    let backup = settings.add_instance(ProviderInstance::new(ProviderKind::Codex, "Backup"));
+    let mut work_inst = ProviderInstance::new(ProviderKind::Codex, "Work");
+    work_inst.standalone = true;
+    let work = settings.add_instance(work_inst);
+
+    let ui = ui_from(&settings);
+    let shared_tab = PopupView::Accounts(main);
+    assert_eq!(
+        provider_tabs(&ui),
+        vec![shared_tab, PopupView::Provider(work)]
+    );
+    assert_eq!(
+        tab_members(&settings.instances, shared_tab),
+        vec![main, backup]
+    );
+
+    let group_widget = HomeWidgetId::group(ProviderKind::Codex, None);
+    let visible = visible_home_widgets(&ui, false);
+    assert_eq!(
+        visible,
+        vec![group_widget.clone(), HomeWidgetId::provider(work)]
+    );
+
+    // Individual accounts can be shown on Home alongside the group overview.
+    settings
+        .instance_mut(backup)
+        .unwrap()
+        .show_individually_on_home = true;
+    let ui = ui_from(&settings);
+    let visible = visible_home_widgets(&ui, false);
+    assert!(visible.contains(&group_widget));
+    assert!(visible.contains(&HomeWidgetId::provider(backup)));
+    assert!(visible.contains(&HomeWidgetId::provider(work)));
+
+    // Hiding the group overview leaves individual accounts intact.
+    settings.set_group_show_on_home(ProviderKind::Codex, None, false);
+    let ui = ui_from(&settings);
+    let visible = visible_home_widgets(&ui, false);
+    assert!(!visible.contains(&group_widget));
+    assert!(visible.contains(&HomeWidgetId::provider(backup)));
+    assert!(visible.contains(&HomeWidgetId::provider(work)));
 }
 
 #[test]
@@ -1478,7 +1635,7 @@ fn grouped_tab_selection_falls_back_to_the_first_enabled_member() {
     let ui = ui_from(&settings);
     assert_eq!(
         provider_tabs(&ui),
-        vec![PopupView::Group(ProviderKind::Claude)]
+        vec![PopupView::Accounts(id(ProviderKind::Claude))]
     );
     assert_eq!(
         selected_group_member(&ui, ProviderKind::Claude),
@@ -1486,7 +1643,7 @@ fn grouped_tab_selection_falls_back_to_the_first_enabled_member() {
     );
     assert_eq!(
         tab_for_provider(&ui, work),
-        Some(PopupView::Group(ProviderKind::Claude))
+        Some(PopupView::Accounts(id(ProviderKind::Claude)))
     );
     settings
         .grouped_tab_selection
@@ -1547,43 +1704,58 @@ fn home_instances_move_independently_and_restore_hidden_positions() {
     for instance in &mut settings.instances {
         instance.enabled = matches!(instance.driver, ProviderKind::Claude | ProviderKind::Cursor);
     }
+    let work_id = ProviderId::new(ProviderKind::Claude, "claude-work");
+    settings
+        .instance_mut(work_id)
+        .unwrap()
+        .show_individually_on_home = true;
     let primary = HomeWidgetId::provider(id(ProviderKind::Claude));
     let work = HomeWidgetId("claude-work".into());
+    let group = HomeWidgetId::group(ProviderKind::Claude, None);
     let cursor = HomeWidgetId::provider(id(ProviderKind::Cursor));
     let mut ui = ui_from(&settings);
     assert_ne!(primary, work);
     let initial = home_widget_order(&ui);
-    let primary_was_right = home_widget_right_column(&ui, false).contains(&primary);
+    let visible = visible_home_widgets(&ui, false);
+    assert!(visible.contains(&work));
+    assert!(visible.contains(&group));
+    assert!(initial.contains(&primary));
+    assert!(!visible.contains(&primary));
+    let group_was_right = home_widget_right_column(&ui, false).contains(&group);
     let (order, right) = home_widget_drop_layout(&ui, &work, &cursor, Some(1), false).unwrap();
     assert_eq!(
         order.iter().position(|w| w == &primary),
         initial.iter().position(|w| w == &primary)
     );
+    assert_eq!(
+        order.iter().position(|w| w == &group),
+        initial.iter().position(|w| w == &group)
+    );
     assert!(right.contains(&work));
-    assert_eq!(right.contains(&primary), primary_was_right);
+    assert_eq!(right.contains(&group), group_was_right);
     settings.popup_home_order = order;
     settings.popup_home_right_column = Some(right);
     let restored: Settings = toml::from_str(&toml::to_string(&settings).unwrap()).unwrap();
     assert_eq!(restored.popup_home_order, settings.popup_home_order);
     ui = ui_from(&restored);
-    // Hiding an instance from Home keeps its slot.
+    // Hiding an individual account from a group keeps its slot.
     settings
-        .instance_mut(ProviderId::new(ProviderKind::Claude, "claude-work"))
+        .instance_mut(work_id)
         .unwrap()
-        .show_on_home = false;
+        .show_individually_on_home = false;
     ui.set_settings(settings.clone());
     assert!(!visible_home_widgets(&ui, false).contains(&work));
     let hidden_slot = home_widget_order(&ui)
         .iter()
         .position(|w| w == &work)
         .unwrap();
-    let (order, _) = home_widget_drop_layout(&ui, &primary, &cursor, None, false).unwrap();
+    let (order, _) = home_widget_drop_layout(&ui, &group, &cursor, None, false).unwrap();
     assert_eq!(order.iter().position(|w| w == &work), Some(hidden_slot));
     settings.popup_home_order = order;
     settings
-        .instance_mut(ProviderId::new(ProviderKind::Claude, "claude-work"))
+        .instance_mut(work_id)
         .unwrap()
-        .show_on_home = true;
+        .show_individually_on_home = true;
     ui.set_settings(settings.clone());
     assert!(visible_home_widgets(&ui, false).contains(&work));
     assert!(home_widget_right_column(&ui, false).contains(&work));
@@ -1605,8 +1777,14 @@ fn new_instances_join_home_after_their_driver() {
         .iter()
         .position(|w| w == &HomeWidgetId::provider(id(ProviderKind::Claude)))
         .unwrap();
-    assert_eq!(order[claude + 1], HomeWidgetId("claude-work".into()));
-    assert_eq!(visible_home_widgets(&ui, false).len(), 3);
+    let group = HomeWidgetId::group(ProviderKind::Claude, None);
+    assert_eq!(order[claude + 1], group);
+    assert_eq!(order[claude + 2], HomeWidgetId("claude-work".into()));
+    let visible = visible_home_widgets(&ui, false);
+    assert_eq!(visible.len(), 2);
+    assert!(visible.contains(&group));
+    assert!(visible.contains(&HomeWidgetId::provider(id(ProviderKind::Cursor))));
+    assert!(!visible.contains(&HomeWidgetId("claude-work".into())));
     assert_eq!(
         home_widget_right_column(&ui, false),
         visible_home_widgets(&ui, false)
@@ -1796,4 +1974,274 @@ fn action_bar_visibility_setting_only_controls_the_regular_popup() {
             assert_eq!(ui.compact_bar_visible(), !floating || !shown);
         }
     }
+}
+
+#[test]
+fn weekly_history_is_an_independent_per_instance_brick() {
+    let kind = ProviderKind::Codex;
+    let mut limits = plan_limits("plus");
+    limits.sampled_at = Utc::now();
+    limits.secondary.resets_at = Some(limits.sampled_at + chrono::Duration::days(3));
+    limits.quota_history = crate::quota::history::record(kind, &RateLimits::default(), &limits);
+    let brick = crate::providers::registry::history_brick_id(kind);
+    let shown = |visibility: &PopupVisibility, surface| {
+        test_cards(kind, true, &limits, visibility, surface, true, false, false)
+            .iter()
+            .any(|card| matches!(card, Card::QuotaHistory { .. }))
+    };
+    let mut visibility = all_visible();
+    assert!(shown(&visibility, PopupSurface::ProviderTab));
+    assert!(!shown(&visibility, PopupSurface::HomeTab));
+    assert!(
+        !test_cards(
+            kind,
+            true,
+            &limits,
+            &visibility,
+            PopupSurface::HomeTab,
+            false,
+            false,
+            false
+        )
+        .iter()
+        .any(|card| matches!(card, Card::QuotaHistory { .. }))
+    );
+    visibility.set_instance_brick("other", &brick, true, false);
+    assert!(!shown(&visibility, PopupSurface::HomeTab));
+    visibility.set_instance_brick(id(kind).id(), &brick, true, false);
+    assert!(shown(&visibility, PopupSurface::HomeTab));
+    assert!(!shown(&visibility, PopupSurface::ProviderTab));
+}
+
+#[test]
+fn quota_history_card_collects_session_weekly_and_additional_series_per_provider() {
+    use crate::providers::registry::{
+        ANTIGRAVITY_GEMINI_WEEKLY_LIMIT_ID, ANTIGRAVITY_THIRD_PARTY_WEEKLY_LIMIT_ID,
+        CLAUDE_CLOUD_SESSION_CREDITS_LIMIT_ID, COMMAND_CODE_MONTHLY_LIMIT_ID,
+    };
+    use crate::quota::history::{
+        ANTIGRAVITY_GEMINI_SESSION_SERIES_ID, ANTIGRAVITY_THIRD_PARTY_SESSION_SERIES_ID,
+        SESSION_SERIES_ID, WEEKLY_SERIES_ID, additional_series_id, opencode_go_key_monthly_id,
+        opencode_go_key_session_id,
+    };
+    use crate::quota::limits::{AdditionalLimit, GPT_RESERVE_LIMIT_ID, OpenCodeGoKeySnapshot};
+
+    let now = Utc::now();
+    let window_5h = LimitWindow {
+        used_percent: Some(25),
+        resets_at: Some(now + chrono::Duration::hours(3)),
+        duration_minutes: Some(300),
+    };
+    let window_7d = LimitWindow {
+        used_percent: Some(40),
+        resets_at: Some(now + chrono::Duration::days(4)),
+        duration_minutes: Some(10080),
+    };
+    let window_30d = LimitWindow {
+        used_percent: Some(55),
+        resets_at: Some(now + chrono::Duration::days(20)),
+        duration_minutes: Some(43200),
+    };
+    let history_ids = |kind: ProviderKind, limits: &RateLimits| -> Vec<String> {
+        let cards = test_cards(
+            kind,
+            true,
+            limits,
+            &all_visible(),
+            PopupSurface::ProviderTab,
+            true,
+            false,
+            false,
+        );
+        let history_cards: Vec<_> = cards
+            .iter()
+            .filter_map(|card| match card {
+                Card::QuotaHistory { series, .. } => Some(series),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(history_cards.len(), 1);
+        history_cards[0]
+            .iter()
+            .map(|entry| entry.id.to_owned())
+            .collect()
+    };
+
+    // Codex: 2 series without Luna Reserve, 3 with Luna Reserve.
+    let mut codex = RateLimits {
+        sampled_at: now,
+        primary: window_5h.clone(),
+        secondary: window_7d.clone(),
+        ..Default::default()
+    };
+    codex.quota_history =
+        crate::quota::history::record(ProviderKind::Codex, &RateLimits::default(), &codex);
+    assert_eq!(
+        history_ids(ProviderKind::Codex, &codex),
+        [SESSION_SERIES_ID, WEEKLY_SERIES_ID]
+    );
+    codex.additional_limits.push(AdditionalLimit {
+        id: GPT_RESERVE_LIMIT_ID.into(),
+        title: "Luna Reserve".into(),
+        window: window_5h.clone(),
+    });
+    codex.sampled_at = now + chrono::Duration::minutes(1);
+    codex.quota_history =
+        crate::quota::history::record(ProviderKind::Codex, &RateLimits::default(), &codex);
+    assert_eq!(
+        history_ids(ProviderKind::Codex, &codex),
+        [
+            SESSION_SERIES_ID.to_owned(),
+            WEEKLY_SERIES_ID.to_owned(),
+            additional_series_id(GPT_RESERVE_LIMIT_ID),
+        ]
+    );
+
+    // Claude: excludes promotional cloud-session credits, keeps Fable.
+    let mut claude = RateLimits {
+        sampled_at: now,
+        primary: window_5h.clone(),
+        secondary: window_7d.clone(),
+        additional_limits: vec![
+            AdditionalLimit {
+                id: "fable".into(),
+                title: "Fable only".into(),
+                window: window_7d.clone(),
+            },
+            AdditionalLimit {
+                id: CLAUDE_CLOUD_SESSION_CREDITS_LIMIT_ID.into(),
+                title: "Extra".into(),
+                window: window_30d.clone(),
+            },
+        ],
+        ..Default::default()
+    };
+    claude.quota_history =
+        crate::quota::history::record(ProviderKind::Claude, &RateLimits::default(), &claude);
+    assert_eq!(
+        history_ids(ProviderKind::Claude, &claude),
+        [
+            SESSION_SERIES_ID.to_owned(),
+            WEEKLY_SERIES_ID.to_owned(),
+            additional_series_id("fable"),
+        ]
+    );
+
+    // CommandCode: 3 series (session, weekly, monthly).
+    let mut command_code = RateLimits {
+        sampled_at: now,
+        primary: window_5h.clone(),
+        secondary: window_7d.clone(),
+        additional_limits: vec![AdditionalLimit {
+            id: COMMAND_CODE_MONTHLY_LIMIT_ID.into(),
+            title: "Monthly".into(),
+            window: window_30d.clone(),
+        }],
+        ..Default::default()
+    };
+    command_code.quota_history = crate::quota::history::record(
+        ProviderKind::CommandCode,
+        &RateLimits::default(),
+        &command_code,
+    );
+    assert_eq!(
+        history_ids(ProviderKind::CommandCode, &command_code),
+        [
+            SESSION_SERIES_ID.to_owned(),
+            WEEKLY_SERIES_ID.to_owned(),
+            additional_series_id(COMMAND_CODE_MONTHLY_LIMIT_ID),
+        ]
+    );
+
+    // Antigravity: single card with all 4 pools.
+    let mut ag = RateLimits {
+        sampled_at: now,
+        primary: window_5h.clone(),
+        secondary: window_5h.clone(),
+        additional_limits: vec![
+            AdditionalLimit {
+                id: ANTIGRAVITY_GEMINI_WEEKLY_LIMIT_ID.into(),
+                title: "Gemini weekly".into(),
+                window: window_7d.clone(),
+            },
+            AdditionalLimit {
+                id: ANTIGRAVITY_THIRD_PARTY_WEEKLY_LIMIT_ID.into(),
+                title: "Claude + GPT weekly".into(),
+                window: window_7d.clone(),
+            },
+        ],
+        ..Default::default()
+    };
+    ag.quota_history =
+        crate::quota::history::record(ProviderKind::Antigravity, &RateLimits::default(), &ag);
+    assert_eq!(
+        history_ids(ProviderKind::Antigravity, &ag),
+        [
+            ANTIGRAVITY_GEMINI_SESSION_SERIES_ID,
+            ANTIGRAVITY_GEMINI_WEEKLY_LIMIT_ID,
+            ANTIGRAVITY_THIRD_PARTY_SESSION_SERIES_ID,
+            ANTIGRAVITY_THIRD_PARTY_WEEKLY_LIMIT_ID,
+        ]
+    );
+
+    // OpenCode Go: single key drops key prefix, multi-key prefixes labels on one card.
+    let mut go_single = RateLimits {
+        sampled_at: now,
+        opencode_go_keys: vec![OpenCodeGoKeySnapshot {
+            id: "k1".into(),
+            local_name: Some("Primary".into()),
+            rolling: window_5h.clone(),
+            weekly: window_7d.clone(),
+            monthly: None,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    go_single.quota_history =
+        crate::quota::history::record(ProviderKind::OpenCodeGo, &RateLimits::default(), &go_single);
+    let single_entries = quota_history_series(ProviderKind::OpenCodeGo, &go_single);
+    assert_eq!(
+        single_entries.iter().map(|e| e.id).collect::<Vec<_>>(),
+        [opencode_go_key_session_id("k1"), "k1".to_owned()]
+    );
+    assert!(!single_entries[0].label.contains("Primary"));
+
+    let mut go_multi = RateLimits {
+        sampled_at: now,
+        opencode_go_keys: vec![
+            OpenCodeGoKeySnapshot {
+                id: "k1".into(),
+                local_name: Some("Work".into()),
+                rolling: window_5h.clone(),
+                weekly: window_7d.clone(),
+                monthly: Some(window_30d.clone()),
+                ..Default::default()
+            },
+            OpenCodeGoKeySnapshot {
+                id: "k2".into(),
+                local_name: Some("Personal".into()),
+                rolling: window_5h,
+                weekly: window_7d,
+                monthly: None,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    go_multi.quota_history =
+        crate::quota::history::record(ProviderKind::OpenCodeGo, &RateLimits::default(), &go_multi);
+    let multi_ids = history_ids(ProviderKind::OpenCodeGo, &go_multi);
+    assert_eq!(
+        multi_ids,
+        [
+            opencode_go_key_session_id("k1"),
+            "k1".to_owned(),
+            opencode_go_key_monthly_id("k1"),
+            opencode_go_key_session_id("k2"),
+            "k2".to_owned(),
+        ]
+    );
+    let multi_entries = quota_history_series(ProviderKind::OpenCodeGo, &go_multi);
+    assert!(multi_entries[0].label.starts_with("Work · "));
+    assert!(multi_entries[3].label.starts_with("Personal · "));
 }

@@ -25,7 +25,7 @@ use crate::{
     providers::registry::ProviderKind,
     providers::worker::{UsageAction, UsageClearReply, WorkerCommand, WorkerEvent},
     quota::limits::{ProviderLimits, RateLimits},
-    settings::{NotificationSettings, Settings, TimeFormat, TrayWidget},
+    settings::{ActivationPool, NotificationSettings, Settings, TimeFormat, TrayWidget},
     surfaces::notifications::{self, LimitNotificationTracker},
     surfaces::tray::{MenuCommand, TrayManager},
     ui::popup::{self, Origin},
@@ -36,6 +36,26 @@ use crate::{
     },
     update::UpdatePhase,
 };
+
+fn activation_provider_label(provider: ProviderId, pool: ActivationPool) -> String {
+    let kind = provider.kind();
+    if crate::providers::registry::descriptor(kind).supports_secondary_activation
+        && let Some(pool_label) = crate::providers::registry::limit_group_for_pool(kind, pool)
+            .and_then(|group| group.session)
+            .and_then(|source| crate::providers::registry::metric_for_source(kind, source))
+            .map(|metric| metric.localized_label())
+    {
+        crate::i18n::format(
+            "provider-pool-label",
+            &[
+                ("provider", provider.qualified_name()),
+                ("pool", pool_label.to_owned()),
+            ],
+        )
+    } else {
+        provider.qualified_name()
+    }
+}
 
 /// Rejects queued output from a worker that was replaced, and from instances
 /// that were disabled or removed since the event was sent.
@@ -260,6 +280,7 @@ fn bridge_surface_active() -> bool {
     (popup::is_visible() && !popup::is_pinned())
         || popup::is_closing()
         || crate::ui::settings_window::is_open()
+        || crate::ui::popup_window::ui::gallery::is_open()
 }
 
 /// Idle tick is short enough for the 250 ms system-theme check, stream deck
@@ -337,7 +358,8 @@ struct Bridge {
     /// Credential revision each tracker was primed with. A tracker primed
     /// on one login must not compare its reset time with another's.
     notified_revisions: HashMap<String, u64>,
-    pending_auto_activation_successes: HashSet<ProviderId>,
+    pending_auto_activation_successes: HashSet<(ProviderId, ActivationPool)>,
+    importing_quota: HashSet<ProviderId>,
     forced_reset_notified_ids: HashSet<String>,
     incident_notified_ids: HashSet<String>,
     usage_clear_generation: u64,
@@ -371,6 +393,7 @@ impl Bridge {
             limit_notifications: HashMap::new(),
             notified_revisions: HashMap::new(),
             pending_auto_activation_successes: HashSet::new(),
+            importing_quota: HashSet::new(),
             forced_reset_notified_ids: HashSet::new(),
             incident_notified_ids: HashSet::new(),
             usage_clear_generation: 0,
@@ -419,7 +442,7 @@ impl Bridge {
         self.drain_usage_actions();
         if let Err(error) = self
             .tray
-            .refresh_system_theme(&self.widgets, &self.state.current_limits())
+            .refresh_system_theme(&self.widgets, &self.state.current_limits().for_display())
         {
             self.ui.set_popup_error(error.to_string());
             self.ui_changed = true;
@@ -493,7 +516,7 @@ impl Bridge {
     /// Hands the live quota snapshot to every surface besides the popup,
     /// which re-reads it with each publish.
     fn sync_limits(&mut self) {
-        let limits = self.state.current_limits();
+        let limits = self.state.current_limits().for_display();
         self.sync_tray(&limits);
         crate::surfaces::taskbar::publish_limits(&limits);
         crate::ui::settings_window::publish_limits(&limits);
@@ -611,6 +634,9 @@ impl Bridge {
             let _ = commands.send(WorkerCommand::SetAutomaticActivation(
                 crate::providers::automatic_activation(provider, &settings),
             ));
+            let _ = commands.send(WorkerCommand::SetAutomaticActivationSecondary(
+                crate::providers::automatic_activation_secondary(provider, &settings),
+            ));
             let _ = commands.send(WorkerCommand::SetScheduledActivations(
                 crate::providers::schedules_for(provider, &settings),
             ));
@@ -693,7 +719,7 @@ impl Bridge {
             UpdatePhase::Available(update) => Some(update.version.clone()),
             _ => None,
         };
-        self.sync_tray(&self.state.current_limits());
+        self.sync_tray(&self.state.current_limits().for_display());
     }
 
     fn drain_streamdeck(&mut self) {
@@ -715,11 +741,17 @@ impl Bridge {
                     crate::ui::popup_window::request_view(PendingPopupView::Provider(provider));
                     crate::ui::popup_window::ensure_shown(Origin::PrimaryMonitor);
                 }
-                crate::surfaces::streamdeck::Command::OpenPopup { provider } => {
-                    crate::ui::popup_window::toggle(
-                        Origin::PrimaryMonitor,
-                        Some(provider.map_or(PendingPopupView::Home, PendingPopupView::Provider)),
-                    );
+                crate::surfaces::streamdeck::Command::OpenPopup { target } => {
+                    let view = match target {
+                        None => PendingPopupView::Home,
+                        Some(crate::surfaces::streamdeck::PopupTarget::Provider(provider)) => {
+                            PendingPopupView::Provider(provider)
+                        }
+                        Some(crate::surfaces::streamdeck::PopupTarget::Accounts(anchor)) => {
+                            PendingPopupView::Accounts(anchor)
+                        }
+                    };
+                    crate::ui::popup_window::toggle(Origin::PrimaryMonitor, Some(view));
                 }
                 crate::surfaces::streamdeck::Command::OpenCommandPaletteSettings => {
                     crate::ui::settings_window::open_command_palette();
@@ -758,12 +790,18 @@ impl Bridge {
         for action in crate::surfaces::taskbar::take_actions() {
             match action {
                 crate::surfaces::taskbar::Action::Open {
+                    named_group,
                     provider,
                     anchor,
                     page,
                 } => {
                     use crate::settings::TaskbarClick;
                     let view = match (provider, page) {
+                        (Some(provider), TaskbarClick::Tab | TaskbarClick::Nearest)
+                            if named_group =>
+                        {
+                            PendingPopupView::Accounts(provider)
+                        }
                         (Some(provider), TaskbarClick::Nearest) => {
                             PendingPopupView::Nearest(provider)
                         }
@@ -827,10 +865,16 @@ impl Bridge {
             }
         }
 
-        // Settings are a live editor for this surface. Treat the separate
-        // settings window as part of the popup interaction so navigating or
-        // toggling a setting cannot dismiss the preview beneath it.
-        if !crate::ui::settings_window::is_open()
+        // Settings and the Home widget gallery are live editors for the popup:
+        // clicks outside the capsule must not dismiss it while either is open.
+        if crate::ui::popup_window::ui::gallery::is_open() {
+            let _ = popup::clicked_outside();
+            if !popup::is_closing() && popup::escape_pressed() {
+                crate::ui::popup_window::send_command(
+                    crate::ui::popup_window::PopupCommand::StopHomeEditing,
+                );
+            }
+        } else if !crate::ui::settings_window::is_open()
             && !popup::is_closing()
             && (popup::clicked_outside() || popup::escape_pressed())
         {
@@ -908,6 +952,18 @@ impl Bridge {
                     &self.state,
                 );
                 self.state.replace_provider_statuses(statuses);
+            }
+            AppEvent::QuotaImported {
+                provider,
+                revision,
+                result,
+            } => {
+                self.importing_quota.remove(&provider);
+                if provider_worker_event_is_current(&self.ui, provider, revision)
+                    && let Some(import) = result
+                {
+                    self.state.merge_quota_history(provider, import);
+                }
             }
             AppEvent::UsageClearFinished(generation, error) => {
                 let Some(pending) = self
@@ -1018,43 +1074,47 @@ impl Bridge {
                 }
                 return;
             }
-            WorkerEvent::ActivationStarted => {
-                crate::platform::logger::info(format!("{name} activation started"));
+            WorkerEvent::ActivationStarted(pool) => {
+                crate::platform::logger::info(format!(
+                    "{} activation started",
+                    activation_provider_label(provider, pool)
+                ));
                 return;
             }
-            WorkerEvent::ActivationSucceeded => {
-                crate::platform::logger::info(format!("{name} activation succeeded"));
+            WorkerEvent::ActivationSucceeded(pool) => {
+                let label = activation_provider_label(provider, pool);
+                crate::platform::logger::info(format!("{label} activation succeeded"));
                 self.ui.last_activation = crate::i18n::format(
                     "succeeded-at",
-                    &[
-                        ("v0", provider.qualified_name().to_string()),
-                        ("v1", format_activation_at(Utc::now())),
-                    ],
+                    &[("v0", label), ("v1", format_activation_at(Utc::now()))],
                 );
                 let settings = &self.ui.settings;
                 let combine_activation_notification =
-                    crate::providers::automatic_activation(provider, settings)
+                    crate::providers::automatic_activation_for(provider, pool, settings)
                         && settings.notifications.limits_changed
                         && settings.notifications.activation_success;
                 if combine_activation_notification {
-                    self.pending_auto_activation_successes.insert(provider);
+                    self.pending_auto_activation_successes
+                        .insert((provider, pool));
                 } else if settings.notifications.activation_success {
-                    notifications::show_activation_succeeded(provider, None);
+                    notifications::show_activation_succeeded(provider, pool, None);
                 }
             }
-            WorkerEvent::ActivationFailed(error) => {
-                self.pending_auto_activation_successes.remove(&provider);
-                crate::platform::logger::info(format!("{name} activation failed: {error}"));
+            WorkerEvent::ActivationFailed(pool, error) => {
+                self.pending_auto_activation_successes
+                    .remove(&(provider, pool));
+                let label = activation_provider_label(provider, pool);
+                crate::platform::logger::info(format!("{label} activation failed: {error}"));
                 self.ui.last_activation = crate::i18n::format(
                     "failed-at-error",
                     &[
-                        ("v0", provider.qualified_name().to_string()),
+                        ("v0", label.clone()),
                         ("v1", format_activation_at(Utc::now())),
                         ("error", error.to_string()),
                     ],
                 );
                 if self.ui.settings.notifications.activation_failure {
-                    notifications::show_error(&provider.qualified_name(), &self.ui.last_activation);
+                    notifications::show_error(&label, &self.ui.last_activation);
                 }
             }
             WorkerEvent::PollFailed(error) => {
@@ -1075,8 +1135,8 @@ impl Bridge {
             limits.secondary.resets_at,
         ));
         warn_login_expiry(provider, &limits);
-        self.state.observe_reset_limits(provider, &limits);
         let mut limits = limits;
+        self.state.prepare_reset_limits(provider, &mut limits);
         // The running reader still has the names it started with.
         if let Some(instance) = self.ui.settings.instance(provider) {
             instance.apply_local_names(&mut limits);
@@ -1087,8 +1147,23 @@ impl Bridge {
         self.ui.clear_provider_error(provider);
         let limits = self.state.current_limits();
         let limits = limits.get(provider);
-        let combine_activation_notification =
-            self.pending_auto_activation_successes.remove(&provider);
+        if !self.importing_quota.contains(&provider)
+            && let Some(instance) = self.ui.settings.instance(provider)
+            && crate::quota::history::backfill::start(
+                instance,
+                &self.ui.settings.instances,
+                limits,
+                self.state.worker_events_tx.clone(),
+            )
+        {
+            self.importing_quota.insert(provider);
+        }
+        let defer_primary = self
+            .pending_auto_activation_successes
+            .remove(&(provider, ActivationPool::Primary));
+        let defer_secondary = self
+            .pending_auto_activation_successes
+            .remove(&(provider, ActivationPool::Secondary));
         let revision = self.ui.credentials_revision(provider);
         if self
             .notified_revisions
@@ -1103,12 +1178,35 @@ impl Bridge {
             .entry(provider.id().to_owned())
             .or_default()
             .named(provider.qualified_name());
-        if combine_activation_notification {
-            let result = tracker.observe_with_primary_reset_deferred(limits, settings, provider);
-            if result.primary_reset {
-                notifications::show_activation_succeeded_after_reset(provider, limits);
-            } else if settings.activation_success {
-                notifications::show_activation_succeeded(provider, Some(limits));
+        if defer_primary || defer_secondary {
+            let result = tracker.observe_with_deferred_resets(
+                limits,
+                settings,
+                provider,
+                defer_primary,
+                defer_secondary,
+            );
+            for (deferred, pool, did_reset) in [
+                (defer_primary, ActivationPool::Primary, result.primary_reset),
+                (
+                    defer_secondary,
+                    ActivationPool::Secondary,
+                    result.secondary_reset,
+                ),
+            ] {
+                // Activating the other pool can replace the snapshot again.
+                if deferred
+                    && (provider.kind() != ProviderKind::Antigravity
+                        || limits.antigravity_session_available(pool))
+                {
+                    if did_reset {
+                        notifications::show_activation_succeeded_after_reset(
+                            provider, pool, limits,
+                        );
+                    } else if settings.activation_success {
+                        notifications::show_activation_succeeded(provider, pool, Some(limits));
+                    }
+                }
             }
         } else {
             tracker.observe(limits, settings, provider);
@@ -1304,7 +1402,7 @@ mod tests {
 
     #[test]
     fn replacing_disabled_muse_session_clears_quota_before_reenabling() {
-        let mut muse = ProviderInstance::primary(ProviderKind::Muse);
+        let mut muse = ProviderInstance::primary(ProviderKind::MuseAi);
         muse.enabled = false;
         let before = vec![muse];
         let mut after = before.clone();
@@ -1314,13 +1412,13 @@ mod tests {
         after[0].credentials_revision += 1;
         assert_eq!(
             instances_needing_quota_clear(&before, &after),
-            vec![ProviderId::primary(ProviderKind::Muse)]
+            vec![ProviderId::primary(ProviderKind::MuseAi)]
         );
         assert!(instances_needing_restart(&before, &after).is_empty());
         after[0].enabled = true;
         assert_eq!(
             instances_needing_quota_clear(&before, &after),
-            vec![ProviderId::primary(ProviderKind::Muse)]
+            vec![ProviderId::primary(ProviderKind::MuseAi)]
         );
         assert!(instances_needing_restart(&before, &after).is_empty());
     }

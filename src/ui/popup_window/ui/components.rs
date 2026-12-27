@@ -19,12 +19,28 @@ const CARD_EDGE_MARKER_HEIGHT: f32 = INTERVAL_TICK_HEIGHT + 2.0;
 /// Height of a sub-limit strip on a compact card's bottom edge.
 const OVERLAY_STRIP_HEIGHT: f32 = 3.0;
 
+/// Windows UI fonts (Segoe UI / Segoe UI Variable) include diacritic leading in
+/// DirectWrite's `ascent`, which puts the visual cap/x-height center slightly
+/// below the geometric center of GPUI's `line_height` box. A tiny relative lift
+/// aligns text optically with sibling icons and circular gauges without altering
+/// layout heights or line spacing.
+#[inline]
+fn optical_text_lift(size: f32) -> f32 {
+    if cfg!(windows) { size * 0.08 } else { 0.0 }
+}
+
 pub(crate) fn text(value: impl Into<SharedString>, size: f32, line: f32, color: Hsla) -> Div {
-    div()
+    let lift = optical_text_lift(size);
+    let el = div()
         .text_size(px(size))
         .line_height(px(line))
         .text_color(color)
-        .child(value.into())
+        .child(value.into());
+    if lift > 0.0 {
+        el.relative().top(px(-lift))
+    } else {
+        el
+    }
 }
 
 /// Odometer-style label. A digit that changed spins through every digit in
@@ -81,11 +97,12 @@ pub(crate) fn rolling_text(
     // Glyph `offset` steps away from its resting place. Steps are a bit
     // taller than the line and glyphs are gone by half a step, so only one
     // digit reads at a time instead of two half-faded neighbors.
+    let lift = optical_text_lift(size);
     let glyph = |ch: char, offset: f32| {
         glyphs(ch.to_string())
             .absolute()
             .left_0()
-            .top(px(offset * line * 1.2))
+            .top(px(offset * line * 1.2 - lift))
             .opacity((1.0 - offset.abs() * 1.8).clamp(0.0, 1.0))
     };
     let travel = if frame.rising { 1.0 } else { -1.0 };
@@ -108,7 +125,8 @@ pub(crate) fn rolling_text(
             .h(px(line));
         if before == after {
             if let Some(ch) = after {
-                label = label.child(slot.child(glyphs(ch.to_string()).absolute().left_0()));
+                label = label
+                    .child(slot.child(glyphs(ch.to_string()).absolute().left_0().top(px(-lift))));
             }
             continue;
         }
@@ -605,17 +623,19 @@ pub(crate) fn progress_track_with(
         track = track.child(ticks);
     }
     if let Some(pace) = pace {
-        track = track.child(
-            div()
-                .absolute()
-                .top_0()
-                .bottom_0()
-                .left(relative(pace.clamp(0.0, 100.0) / 100.0))
-                .w(px(2.0))
-                .bg(palette.pace_marker),
-        );
+        track = track.child(pace_tick(pace, palette.pace_marker));
     }
     track
+}
+
+pub(super) fn pace_tick(pace: f32, color: Hsla) -> Div {
+    div()
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .left(relative(pace.clamp(0.0, 100.0) / 100.0))
+        .w(px(2.0))
+        .bg(color)
 }
 
 /// Full-card quota layer for compact cards: the unfilled card surface is the
@@ -775,6 +795,61 @@ pub(crate) fn info_bar_with_action(
                 )
                 .children(action.map(|action| div().pt(px(8.0)).flex().child(action))),
         )
+}
+
+/// Family icon row and hairline divider above grouped model-family quotas.
+pub(super) fn limit_group_header(
+    kind: crate::providers::registry::LimitGroupKind,
+    title: &str,
+    colored: bool,
+    palette: &Palette,
+) -> Div {
+    use crate::providers::registry::{LimitGroupKind, ProviderKind};
+
+    let marks: AnyElement = match kind {
+        LimitGroupKind::Gemini => {
+            let color = if colored {
+                crate::ui::gui::color::rgb8(if palette.dark {
+                    (138, 180, 248)
+                } else {
+                    (26, 115, 232)
+                })
+            } else {
+                palette.mono_provider_icon
+            };
+            icon("gemini", 13.0, color).into_any_element()
+        }
+        LimitGroupKind::ClaudeAndGpt => div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(4.0))
+            .flex_none()
+            .child(icon(
+                "claude",
+                12.5,
+                palette.provider_icon(ProviderKind::Claude, colored),
+            ))
+            .child(icon(
+                "codex",
+                12.5,
+                palette.provider_icon(ProviderKind::Codex, colored),
+            ))
+            .into_any_element(),
+    };
+    div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(6.0))
+        .px(px(6.0))
+        .pt(px(2.0))
+        .child(marks)
+        .child(nowrap(caption_strong(
+            title.to_owned(),
+            palette.text_primary,
+        )))
+        .child(div().flex_1().h(px(1.0)).bg(palette.divider).ml(px(2.0)))
 }
 
 /// The compact error glyph used in headings and footer tabs.

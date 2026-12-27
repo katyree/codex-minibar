@@ -104,7 +104,22 @@
       cursor: { name: "Cursor", metrics: [["cursor.auto", "Cursor Models"], ["cursor.api", "Other Models"], ["cursor.allModels", "All Models"], ["cursor.grokBot", "Grok Bot"]] },
       opencode: { name: "OpenCode Zen", metrics: [] },
       "opencode-go": { name: "OpenCode Go", metrics: [["opencode-go.session", "5h session"], ["opencode-go.weekly", "Weekly"], ["opencode-go.monthly", "Monthly"]] },
-      openrouter: { name: "OpenRouter", metrics: [["openrouter.limit", "Spending limit"]] }
+      openrouter: { name: "OpenRouter", metrics: [["openrouter.limit", "Spending limit"]] },
+      antigravity: { name: "Antigravity", metrics: [["antigravity.gemini", "Gemini 5h"], ["antigravity.geminiWeekly", "Gemini weekly"], ["antigravity.thirdParty", "Claude + GPT 5h"], ["antigravity.thirdPartyWeekly", "Claude + GPT weekly"]] },
+      grok: { name: "Grok", metrics: [["grok.credits", "Credits"]] },
+      kiro: { name: "Kiro", metrics: [["kiro.additional.credits", "Monthly credits"]] },
+      "command-code": { name: "Command Code", metrics: [["command-code.session", "5h session"], ["command-code.weekly", "Weekly"], ["command-code.monthly", "Monthly"]] },
+      workbuddy: { name: "WorkBuddy", metrics: [] },
+      junie: { name: "Junie", metrics: [["junie.credits", "AI credits"]] },
+      "muse-ai": { name: "Muse", metrics: [["muse-ai.weekly", "Weekly"]] },
+      freebuff: { name: "Freebuff", metrics: [["freebuff.daily", "Daily hours"]] },
+      muse: { name: "Muse Code", metrics: [["muse.session", "5h session"], ["muse.weekly", "Weekly"]] },
+      copilot: { name: "Copilot", metrics: [["copilot.premium", "Premium requests"], ["copilot.chat", "Chat"]] },
+      zai: { name: "Z.ai", metrics: [["zai.session", "5h session"], ["zai.weekly", "Weekly"], ["zai.mcp", "MCP"]] },
+      kimi: { name: "Kimi", metrics: [["kimi.session", "5h session"], ["kimi.weekly", "Weekly"], ["kimi.monthly", "Monthly"]] },
+      deepseek: { name: "DeepSeek", metrics: [] },
+      zed: { name: "Zed", metrics: [["zed.predictions", "Edit predictions"]] },
+      groq: { name: "Groq", metrics: [["groq.requests", "Daily requests"], ["groq.tokens", "Tokens / min"]] }
     };
     const defaultSettings = { provider: "codex", widget: "single_limit", singleMetricId: "codex.session", metricIds: ["codex.session"], presentation: "rings", resetDisplay: "countdown", valueMode: "remaining", showPercentSymbol: true, showPace: true, font: "inter", providerMark: "hidden", coloredProviderMark: false, showCountdown: true, clickAction: "open_popup", cycleProviders: ["codex", "claude", "cursor"], cycleIndex: 0 };
     let settings = { ...defaultSettings };
@@ -147,10 +162,21 @@
     function catalogEntry(id) {
       return catalog?.find(provider => provider.id === id);
     }
+    function parseGroupId(id) {
+      if (typeof id !== "string" || !id.startsWith("group:")) return null;
+      const rest = id.slice("group:".length);
+      const colon = rest.indexOf(":");
+      const driver = colon === -1 ? rest : rest.slice(0, colon);
+      if (!fallbackProviders[driver]) return null;
+      const name = colon === -1 ? "" : rest.slice(colon + 1).trim();
+      return { driver, name };
+    }
     // Instance ids are the driver id (primary) or `<driver>-…` (added later).
     function kindOf(id) {
       const live = catalogEntry(id);
       if (live) return live.kind;
+      const group = parseGroupId(id);
+      if (group) return group.driver;
       if (fallbackProviders[id]) return id;
       return Object.keys(fallbackProviders)
         .filter(kind => id.startsWith(`${kind}-`))
@@ -162,6 +188,12 @@
       return fallbackProviders[kindOf(id)]?.metrics ?? [];
     }
     function unavailableLabel(id) {
+      const group = parseGroupId(id);
+      if (group) {
+        const driverName = fallbackProviders[group.driver].name;
+        const groupLabel = `${driverName} · ${group.name || "Shared (default)"}`;
+        return catalog ? `Unavailable (${groupLabel})` : groupLabel;
+      }
       const kindName = fallbackProviders[kindOf(id)]?.name;
       if (!catalog && fallbackProviders[id]) return fallbackProviders[id].name;
       if (!catalog) return kindName ? `${kindName} (${id})` : id;

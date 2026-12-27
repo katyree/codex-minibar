@@ -3,9 +3,9 @@
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{
-    AnyElement, Bounds, ClickEvent, Context, Div, Hsla, InteractiveElement, IntoElement,
-    ParentElement, PathBuilder, Pixels, SharedString, StatefulInteractiveElement, Styled,
-    Transformation, Window, canvas, div, point, px, radians,
+    AnyElement, AppContext, Bounds, ClickEvent, Context, Div, Hsla, InteractiveElement,
+    IntoElement, MouseButton, ParentElement, PathBuilder, Pixels, SharedString,
+    StatefulInteractiveElement, Styled, Transformation, Window, canvas, div, point, px, radians,
 };
 
 use super::{
@@ -19,6 +19,9 @@ use crate::ui::popup_window::{model::*, *};
 /// to estimate the reveal cap of expanded banked-reset rows.
 const BODY_LINE: f32 = 20.0;
 const CAPTION_LINE: f32 = 16.0;
+/// Bottom lift that aligns a `caption` (12/16) baseline with `body` (14/20)
+/// inside an `items_end` row (GPUI does not compute text baselines for Taffy).
+const CAPTION_BASELINE_LIFT: f32 = 1.0;
 /// Vertical gap around the dividers between expanded banked-reset rows.
 const RESET_ROW_GAP: f32 = 9.0;
 /// Ring gauge diameter and stroke of the Rings layout.
@@ -175,34 +178,63 @@ impl PopupRoot {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let inner_width = self.card_inner_width(surface);
-        self.render_cards_styled_with_width(cards, surface, style, inner_width, window, cx)
+        self.render_cards_styled_with_width(
+            cards,
+            surface,
+            style,
+            inner_width,
+            None,
+            "",
+            window,
+            cx,
+        )
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn render_cards_styled_with_width(
         &mut self,
         cards: &[Card<'_>],
         surface: PopupSurface,
         style: CardStyle,
         inner_width: f32,
+        home_provider: Option<ProviderId>,
+        scope: &str,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         cards
             .iter()
-            .map(|card| self.render_card_with_width(card, surface, style, inner_width, window, cx))
+            .enumerate()
+            .map(|(index, card)| {
+                self.render_card_with_width(
+                    card,
+                    surface,
+                    style,
+                    inner_width,
+                    home_provider,
+                    scope,
+                    index,
+                    window,
+                    cx,
+                )
+            })
             .collect()
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn render_card_with_width(
         &mut self,
         card_spec: &Card<'_>,
         surface: PopupSurface,
         style: CardStyle,
         inner_width: f32,
+        home_provider: Option<ProviderId>,
+        scope: &str,
+        index: usize,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        match card_spec {
+        let element = match card_spec {
             Card::Heading(heading) => self.render_heading(heading, surface, window, cx),
             Card::Limit {
                 key,
@@ -211,6 +243,7 @@ impl PopupRoot {
                 usage_amount,
                 disabled,
                 overlay,
+                ..
             } => self.render_limit_card(
                 key,
                 title,
@@ -231,6 +264,7 @@ impl PopupRoot {
                 expired,
                 expires_at,
                 delete,
+                ..
             } => self.render_spending_card(
                 key,
                 title,
@@ -286,6 +320,7 @@ impl PopupRoot {
                 title,
                 cards,
                 surface,
+                home_provider,
                 None,
                 style,
                 inner_width,
@@ -301,6 +336,7 @@ impl PopupRoot {
                 title,
                 window: limit,
                 credits,
+                ..
             } => self.render_cloud_credits(
                 key,
                 title,
@@ -322,6 +358,11 @@ impl PopupRoot {
                 window,
                 cx,
             ),
+            Card::QuotaHistory {
+                provider,
+                title,
+                series,
+            } => self.render_quota_history(*provider, title, series, surface, window, cx),
             Card::UsageStatistics {
                 provider,
                 statistics,
@@ -351,19 +392,208 @@ impl PopupRoot {
                     ))
                     .into_any_element()
             }
-            Card::Group { cards, .. } => div()
-                .flex()
-                .flex_col()
-                .gap(px(6.0))
-                .children(self.render_cards_styled(cards, surface, style, window, cx))
-                .into_any_element(),
+            Card::Group { cards, .. } => {
+                let group_scope = format!("{scope}g{index}-");
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.0))
+                    .children(self.render_cards_styled_with_width(
+                        cards,
+                        surface,
+                        style,
+                        inner_width,
+                        home_provider,
+                        &group_scope,
+                        window,
+                        cx,
+                    ))
+                    .into_any_element()
+            }
+        };
+        if let Some(provider) = home_provider
+            && let Some(brick_id) = card_spec.home_brick_id(provider)
+        {
+            let unique_key = self.home_card_unique_key(card_spec, &brick_id, scope, index);
+            return self.wrap_editable_home_card(
+                super::home::HomeBrickTarget::Provider(provider),
+                brick_id,
+                unique_key,
+                element,
+                false,
+                window,
+                cx,
+            );
         }
+        element
+    }
+
+    fn home_card_unique_key(
+        &self,
+        card_spec: &Card<'_>,
+        brick_id: &str,
+        scope: &str,
+        index: usize,
+    ) -> String {
+        match card_spec {
+            Card::Limit { key, .. }
+            | Card::Spending { key, .. }
+            | Card::CloudCredits { key, .. } => key.clone(),
+            Card::BankedResets { expansion_key, .. } => expansion_key.clone(),
+            _ => format!("{scope}{brick_id}-{index}"),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn wrap_editable_home_card(
+        &mut self,
+        target: super::home::HomeBrickTarget,
+        brick_id: String,
+        unique_key: String,
+        element: AnyElement,
+        ring_tile: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let scope_id = target.scope_id();
+        let reveal = self.fx.toggle(
+            fx::key(("home-brick-edit", &scope_id, &unique_key)),
+            self.home_editing,
+            fx::FAST,
+        );
+        if reveal < 0.001 {
+            return element;
+        }
+        let palette = self.palette.clone();
+        let active = self
+            .brick_drag
+            .as_ref()
+            .is_some_and(|(drag_t, drag_b)| *drag_t == target && drag_b == &brick_id);
+        let dim = self.fx.toggle(
+            fx::key(("home-brick-drag-dim", &scope_id, &unique_key)),
+            active,
+            fx::FAST,
+        );
+        let discovered: std::collections::BTreeMap<String, String> = match &target {
+            super::home::HomeBrickTarget::Provider(provider) => {
+                crate::providers::registry::discovered_additional_brick_labels(
+                    target.driver(),
+                    self.limits.get(*provider),
+                )
+                .into_iter()
+                .collect()
+            }
+            super::home::HomeBrickTarget::Group { driver, group_name } => {
+                let mut map = std::collections::BTreeMap::new();
+                for member in crate::ui::popup_window::home_gallery::group_members(
+                    &self.ui.settings.instances,
+                    *driver,
+                    group_name.as_deref(),
+                ) {
+                    for (id, label) in
+                        crate::providers::registry::discovered_additional_brick_labels(
+                            *driver,
+                            self.limits.get(member),
+                        )
+                    {
+                        map.entry(id).or_insert(label);
+                    }
+                }
+                map
+            }
+        };
+        let label = crate::providers::registry::settings_brick_label(
+            target.driver(),
+            &brick_id,
+            &discovered,
+        );
+        let drag = super::home::BrickDrag {
+            target: target.clone(),
+            brick_id: brick_id.clone(),
+            label: label.into(),
+            palette: palette.clone(),
+            source_window: window.window_handle().window_id(),
+        };
+        let remove_target = target;
+        let remove_brick_id = brick_id;
+        let remove_hover_id = fx::key(("home-brick-remove", &scope_id, &unique_key));
+        let remove_hover = self.fx.toggle(
+            fx::key(("home-brick-remove-fx", &scope_id, &unique_key)),
+            self.hovered(remove_hover_id),
+            fx::FASTER,
+        );
+        let root = cx.entity();
+        let mut wrapper = div()
+            .id(eid(format!("home-brick-{scope_id}-{unique_key}")))
+            .relative();
+        if ring_tile {
+            wrapper = wrapper.flex_1().min_w_0();
+        } else {
+            wrapper = wrapper.w_full();
+        }
+        wrapper
+            .opacity(1.0 - 0.5 * dim)
+            .cursor_grab()
+            .on_drag(drag, move |drag, _, _, cx| {
+                let drag_target = drag.target.clone();
+                let brick_id = drag.brick_id.clone();
+                root.update(cx, |root, cx| {
+                    root.brick_drag = Some((drag_target, brick_id));
+                    root.tip = None;
+                    cx.notify();
+                });
+                cx.new(|_| drag.clone())
+            })
+            .child(element)
+            .child(
+                div()
+                    .id(eid(format!("home-brick-remove-{scope_id}-{unique_key}")))
+                    .occlude()
+                    .absolute()
+                    .top(px(6.0))
+                    .right(px(6.0))
+                    .size(px(20.0))
+                    .rounded(px(10.0))
+                    .bg(palette
+                        .solid_background
+                        .opacity(0.92 * reveal)
+                        .mix(palette.critical_background, remove_hover * 0.85))
+                    .border_1()
+                    .border_color(
+                        palette
+                            .card_stroke
+                            .mix(palette.critical.alpha(0.75), remove_hover)
+                            .alpha(reveal),
+                    )
+                    .opacity(reveal)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .on_hover(self.hover_listener(
+                        remove_hover_id,
+                        Some(crate::i18n::tr("home-widget-remove").into()),
+                        cx,
+                    ))
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        cx.stop_propagation();
+                        this.remove_home_brick(remove_target.clone(), remove_brick_id.clone(), cx);
+                    }))
+                    .child(icon(
+                        "fluent-dismiss",
+                        10.0,
+                        palette.chrome_icon.mix(palette.critical, remove_hover),
+                    )),
+            )
+            .into_any_element()
     }
 
     /// Home cards in the widget's chosen layout. Only quota windows change
     /// shape; every other card renders as usual.
     pub(super) fn render_home_cards(
         &mut self,
+        provider: ProviderId,
         cards: &[Card<'_>],
         layout: HomeCardLayout,
         window: &mut Window,
@@ -371,11 +601,13 @@ impl PopupRoot {
     ) -> Vec<AnyElement> {
         let style = self.card_style();
         let inner_width = self.card_inner_width(PopupSurface::HomeTab);
-        self.render_home_cards_with_width(cards, layout, style, inner_width, window, cx)
+        self.render_home_cards_with_width(provider, cards, layout, style, inner_width, window, cx)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn render_home_cards_with_width(
         &mut self,
+        provider: ProviderId,
         cards: &[Card<'_>],
         layout: HomeCardLayout,
         style: CardStyle,
@@ -394,6 +626,8 @@ impl PopupRoot {
                 PopupSurface::HomeTab,
                 style,
                 inner_width,
+                Some(provider),
+                "",
                 window,
                 cx,
             );
@@ -401,10 +635,11 @@ impl PopupRoot {
         let paired = inner_width >= RING_PAIR_MIN_WIDTH;
         let mut out = Vec::new();
         let mut rings = Vec::new();
-        for card_spec in cards {
+        for (index, card_spec) in cards.iter().enumerate() {
             match card_spec {
                 Card::Limit {
                     key,
+                    brick_id,
                     title,
                     window: limit,
                     usage_amount,
@@ -412,20 +647,15 @@ impl PopupRoot {
                     overlay,
                 } => {
                     let overlay = overlay.as_ref();
-                    if layout == HomeCardLayout::Rings {
-                        rings.push(
-                            self.render_limit_ring(key, title, limit, *disabled, overlay, style),
-                        );
+                    let ring_tile = matches!(layout, HomeCardLayout::Rings | HomeCardLayout::Tiles);
+                    let card_el = if layout == HomeCardLayout::Rings {
+                        self.render_limit_ring(key, title, limit, *disabled, overlay, style)
                     } else if layout == HomeCardLayout::Tiles {
-                        rings.push(
-                            self.render_limit_tile(
-                                key, title, limit, *disabled, overlay, style, cx,
-                            ),
-                        );
+                        self.render_limit_tile(key, title, limit, *disabled, overlay, style, cx)
                     } else if overlay.is_some() {
                         // Two limits do not fit a single line: a merged
                         // card always keeps the two-row compact shape.
-                        out.push(self.render_limit_card(
+                        self.render_limit_card(
                             key,
                             title,
                             limit,
@@ -438,9 +668,9 @@ impl PopupRoot {
                             },
                             inner_width,
                             window,
-                        ));
+                        )
                     } else {
-                        out.push(self.render_limit_line(
+                        self.render_limit_line(
                             key,
                             title,
                             limit,
@@ -448,7 +678,21 @@ impl PopupRoot {
                             *disabled,
                             style,
                             cx,
-                        ));
+                        )
+                    };
+                    let wrapped = self.wrap_editable_home_card(
+                        super::home::HomeBrickTarget::Provider(provider),
+                        brick_id.clone(),
+                        key.clone(),
+                        card_el,
+                        ring_tile,
+                        window,
+                        cx,
+                    );
+                    if ring_tile {
+                        rings.push(wrapped);
+                    } else {
+                        out.push(wrapped);
                     }
                 }
                 Card::LimitGroup {
@@ -462,6 +706,7 @@ impl PopupRoot {
                         title,
                         group_cards,
                         PopupSurface::HomeTab,
+                        Some(provider),
                         Some(layout),
                         style,
                         inner_width,
@@ -470,16 +715,25 @@ impl PopupRoot {
                     ));
                 }
                 Card::BankedResets {
-                    provider,
+                    provider: card_provider,
                     limits,
                     expansion_key,
                 } => {
                     flush_rings(&mut out, &mut rings, paired);
-                    out.push(self.render_banked_resets(
-                        *provider,
+                    let card_el = self.render_banked_resets(
+                        *card_provider,
                         limits,
                         expansion_key,
                         inner_width,
+                        window,
+                        cx,
+                    );
+                    out.push(self.wrap_editable_home_card(
+                        super::home::HomeBrickTarget::Provider(provider),
+                        crate::providers::registry::resets_brick_id(provider.kind()),
+                        expansion_key.clone(),
+                        card_el,
+                        false,
                         window,
                         cx,
                     ));
@@ -491,6 +745,9 @@ impl PopupRoot {
                         PopupSurface::HomeTab,
                         style,
                         inner_width,
+                        Some(provider),
+                        "h",
+                        index,
                         window,
                         cx,
                     ));
@@ -508,65 +765,39 @@ impl PopupRoot {
         title: &str,
         cards: &[Card<'_>],
         surface: PopupSurface,
+        home_provider: Option<ProviderId>,
         layout: Option<HomeCardLayout>,
         style: CardStyle,
         inner_width: f32,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let palette = self.palette.clone();
-        let colored = self.ui.settings.use_colored_provider_icons;
-        let marks: AnyElement = match kind {
-            LimitGroupKind::Gemini => {
-                let color = if colored {
-                    crate::ui::gui::color::rgb8(if palette.dark {
-                        (138, 180, 248)
-                    } else {
-                        (26, 115, 232)
-                    })
-                } else {
-                    palette.mono_provider_icon
-                };
-                icon("gemini", 13.0, color).into_any_element()
-            }
-            LimitGroupKind::ClaudeAndGpt => div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(4.0))
-                .flex_none()
-                .child(icon(
-                    "claude",
-                    12.5,
-                    palette.provider_icon(ProviderKind::Claude, colored),
-                ))
-                .child(icon(
-                    "codex",
-                    12.5,
-                    palette.provider_icon(ProviderKind::Codex, colored),
-                ))
-                .into_any_element(),
-        };
-        let header = div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap(px(6.0))
-            .px(px(6.0))
-            .pt(px(2.0))
-            .child(marks)
-            .child(nowrap(components::caption_strong(
-                title.to_owned(),
-                palette.text_primary,
-            )))
-            .child(div().flex_1().h(px(1.0)).bg(palette.divider).ml(px(2.0)));
-        let children = match layout {
-            Some(layout) => {
-                self.render_home_cards_with_width(cards, layout, style, inner_width, window, cx)
-            }
-            None => {
-                self.render_cards_styled_with_width(cards, surface, style, inner_width, window, cx)
-            }
+        let header = components::limit_group_header(
+            kind,
+            title,
+            self.ui.settings.use_colored_provider_icons,
+            &self.palette,
+        );
+        let children = match (layout, home_provider) {
+            (Some(layout), Some(provider)) => self.render_home_cards_with_width(
+                provider,
+                cards,
+                layout,
+                style,
+                inner_width,
+                window,
+                cx,
+            ),
+            _ => self.render_cards_styled_with_width(
+                cards,
+                surface,
+                style,
+                inner_width,
+                home_provider,
+                "lg",
+                window,
+                cx,
+            ),
         };
         // No `w_full`: a percentage width resolves to the content width while
         // the page column is still being measured, and a sized item is never
@@ -628,16 +859,16 @@ impl PopupRoot {
             div()
                 .flex()
                 .flex_row()
-                .items_center()
+                .items_end()
                 .gap(px(MERGED_USAGE_GAP))
-                .child(caption(name, palette.text_tertiary))
+                .child(caption(name, palette.text_tertiary).pb(px(CAPTION_BASELINE_LIFT)))
                 .child(components::body_strong(value, color))
         };
         div()
             .flex()
             .flex_row()
             .flex_wrap()
-            .items_center()
+            .items_end()
             .gap_x(px(MERGED_USAGE_PAIR_GAP))
             .whitespace_nowrap()
             .child(pair(
@@ -651,7 +882,7 @@ impl PopupRoot {
                     merged.percent.clone(),
                     merged.color,
                 )
-                .child(caption(merged.mode, palette.text_tertiary)),
+                .child(caption(merged.mode, palette.text_tertiary).pb(px(CAPTION_BASELINE_LIFT))),
             )
     }
 
@@ -829,13 +1060,15 @@ impl PopupRoot {
                     .flex()
                     .flex_row()
                     .flex_wrap()
-                    .items_center()
+                    .items_end()
                     .gap_x(px(RING_PACE_GAP))
                     .child(nowrap(components::body_strong(
                         format_reset_in(Some(at)),
                         palette.text_primary,
                     )))
-                    .children(pace.map(|pace| components::pace_status(pace, &palette))),
+                    .children(pace.map(|pace| {
+                        components::pace_status(pace, &palette).pb(px(CAPTION_BASELINE_LIFT))
+                    })),
                 // Wraps rather than clipping longer translations in a narrow tile.
                 None => caption(
                     crate::i18n::tr("session-not-started"),
@@ -927,7 +1160,7 @@ impl PopupRoot {
             .flex()
             .flex_row()
             .flex_wrap()
-            .items_center()
+            .items_end()
             .justify_between()
             .gap_x(px(8.0))
             .child(match merged.as_ref() {
@@ -940,11 +1173,16 @@ impl PopupRoot {
                     components::RESET_ICON,
                     format_reset_in(Some(at)),
                     &palette,
-                ),
-                None => card_metadata(crate::i18n::tr("session-not-started"), &palette),
+                )
+                .pb(px(CAPTION_BASELINE_LIFT)),
+                None => card_metadata(crate::i18n::tr("session-not-started"), &palette)
+                    .pb(px(CAPTION_BASELINE_LIFT)),
             });
         } else if disabled {
-            footer = footer.child(nowrap(card_metadata(crate::i18n::tr("disabled"), &palette)));
+            footer = footer.child(
+                nowrap(card_metadata(crate::i18n::tr("disabled"), &palette))
+                    .pb(px(CAPTION_BASELINE_LIFT)),
+            );
         }
         let mut element = card(&palette)
             .id(eid(format!("limit-tile-{key}")))
@@ -1008,13 +1246,14 @@ impl PopupRoot {
         );
         let row_width = self.heading_inner_width(surface);
         let metrics = self.metrics(window);
-        let grip_reveal = if heading.drag_handle {
+        let grip_reveal = if matches!(surface, PopupSurface::HomeTab) {
             self.widget_grip_reveal(&HomeWidgetId::provider(heading.provider))
         } else {
             0.0
         };
+        let show_grip = heading.drag_handle || super::drag_bridge::supports_cross_window_drag(cx);
         let grip_width = if grip_reveal >= 0.001 {
-            super::home::WIDGET_GRIP_WIDTH * grip_reveal
+            super::home::widget_edit_controls_width(show_grip) * grip_reveal
         } else {
             0.0
         };
@@ -1147,11 +1386,13 @@ impl PopupRoot {
             trailing = trailing
                 .child(components::body_strong(balance, palette.accent_text).flex_shrink_0());
         }
-        if heading.drag_handle {
+        if matches!(surface, PopupSurface::HomeTab) {
             trailing = self.with_widget_grip_revealed(
                 trailing,
                 HomeWidgetId::provider(heading.provider),
+                heading.drag_handle,
                 grip_reveal,
+                window,
                 cx,
             );
         }
@@ -1196,12 +1437,12 @@ impl PopupRoot {
         let mut row = div()
             .flex()
             .flex_row()
-            .items_center()
+            .items_end()
             .gap(px(5.0))
             .whitespace_nowrap()
             .child(components::body_strong(label, palette.accent_text));
         if let Some(value) = usage_amount_label(usage_amount, show_values) {
-            row = row.child(caption(value, palette.text_tertiary));
+            row = row.child(caption(value, palette.text_tertiary).pb(px(CAPTION_BASELINE_LIFT)));
         }
         row
     }

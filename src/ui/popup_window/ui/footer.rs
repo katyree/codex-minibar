@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, AppContext, ClickEvent, Context, DragMoveEvent, Hsla, InteractiveElement,
-    IntoElement, ParentElement, Render, ScrollWheelEvent, SharedString, StatefulInteractiveElement,
+    IntoElement, ParentElement, Render, ScrollEvent, SharedString, StatefulInteractiveElement,
     Styled, Transformation, Window, div, px, radians,
 };
 
@@ -89,7 +89,10 @@ impl PopupRoot {
             cx.listener(|this, _: &ClickEvent, _window, cx| {
                 this.toggle_user_pin(cx);
                 #[cfg(not(windows))]
-                _window.set_always_on_top(this.ui.settings.popup_pinned);
+                crate::platform::linux::window::set_always_on_top(
+                    _window,
+                    this.ui.settings.popup_pinned,
+                );
             }),
             cx,
         )
@@ -238,6 +241,31 @@ impl PopupRoot {
                     has_error: ui.has_provider_error(provider),
                     selected: current == view,
                 },
+                PopupView::Accounts(anchor) => TabSpec {
+                    id: format!("accounts-{}", anchor.id()),
+                    icon: crate::providers::registry::icon(anchor.kind()),
+                    driver: Some(anchor.kind()),
+                    badge: ui
+                        .settings
+                        .instance(anchor)
+                        .and_then(|i| i.group_name())
+                        .map(|name| crate::providers::instances::Badge {
+                            text: crate::providers::instances::badge_text("", name),
+                            color: crate::providers::instances::BadgeColor::Auto,
+                        }),
+                    tip: model::home_widget_label(
+                        &ui,
+                        &crate::settings::HomeWidgetId::group(
+                            anchor.kind(),
+                            ui.settings.instance(anchor).and_then(|i| i.group_name()),
+                        ),
+                    ),
+                    view,
+                    has_error: tab_members(&ui.settings.instances, view)
+                        .into_iter()
+                        .any(|id| ui.has_provider_error(id)),
+                    selected: current == view,
+                },
                 PopupView::Group(driver) => TabSpec {
                     id: format!("group-{}", driver.id()),
                     icon: crate::providers::registry::icon(driver),
@@ -344,7 +372,7 @@ impl PopupRoot {
             .min_w_0()
             .h(px(button))
             .overflow_hidden()
-            .on_scroll_wheel(cx.listener(move |this, event: &ScrollWheelEvent, _, cx| {
+            .on_scroll(cx.listener(move |this, event: &ScrollEvent, _, cx| {
                 let delta = event.delta.pixel_delta(px(48.0));
                 let dx = f32::from(delta.x) - f32::from(delta.y);
                 let next = (this.tab_scroll + dx).clamp(0.0, max_scroll);

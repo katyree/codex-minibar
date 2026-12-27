@@ -1,6 +1,7 @@
 //! Customize: popup layout, tabs, card presentation and the Usage widget,
 //! plus the per-instance popup card table shown on provider pages.
 
+use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, Context, FontWeight, IntoElement, ParentElement, SharedString, Styled, div, px,
 };
@@ -206,16 +207,6 @@ impl SettingsWindow {
                     self,
                     k,
                     cx,
-                    "customize-follow-t3-code",
-                    crate::i18n::tr("follow-t3-code-accounts"),
-                    Some(crate::i18n::tr("follow-t3-code-accounts-description")),
-                    |s| s.follow_t3_code_accounts,
-                    |s, v| s.follow_t3_code_accounts = v,
-                ),
-                bool_row(
-                    self,
-                    k,
-                    cx,
                     "customize-mono-icons",
                     crate::i18n::tr("use-monochrome-icons"),
                     Some(crate::i18n::tr(
@@ -328,7 +319,18 @@ impl SettingsWindow {
     ) -> AnyElement {
         let provider = instance.driver;
         let instance_id = instance.provider_id();
-        let show_on_home = instance.show_on_home;
+        let in_multi_group = self
+            .settings
+            .instances
+            .iter()
+            .filter(|other| other.enabled && instance.same_group(other))
+            .count()
+            >= 2;
+        let show_on_home = if in_multi_group {
+            instance.show_individually_on_home
+        } else {
+            instance.show_on_home
+        };
         let visibility = self.settings.popup_visibility.clone();
         let extra_ids = visibility
             .bricks
@@ -337,9 +339,9 @@ impl SettingsWindow {
             .cloned()
             .collect::<Vec<_>>();
         let theme = k.theme.clone();
-        let header_cell = |label: &'static str| {
+        let header_cell = |label: &'static str, width| {
             div()
-                .w(px(56.0))
+                .w(px(width))
                 .flex()
                 .justify_center()
                 .text_size(px(12.0))
@@ -360,8 +362,11 @@ impl SettingsWindow {
                         .text_color(theme.text_secondary)
                         .child(crate::i18n::tr("card")),
                 )
-                .child(header_cell(crate::i18n::tr("home")))
-                .child(header_cell(crate::i18n::tr("tab"))),
+                .child(header_cell(crate::i18n::tr("home"), 56.0))
+                .child(header_cell(crate::i18n::tr("tab"), 56.0))
+                .when(cfg!(windows), |row| {
+                    row.child(header_cell(crate::i18n::tr("taskbar-hover"), 76.0))
+                }),
         );
         for brick_id in crate::providers::registry::settings_brick_ids(provider, &extra_ids) {
             let current = visibility.instance_visibility_for(instance_id.id(), &brick_id);
@@ -409,6 +414,27 @@ impl SettingsWindow {
                 None,
                 make(None),
             );
+            let hover = cfg!(windows).then(|| {
+                let brick = brick_id.clone();
+                kit::checkbox(
+                    k,
+                    format!("brick-hover-{}-{brick_id}", instance_id.id()),
+                    self.settings.taskbar.shows_card(instance_id, &brick_id),
+                    false,
+                    None,
+                    Self::h(cx, move |this, checked: bool, _, cx| {
+                        let brick = brick.clone();
+                        this.edit(cx, move |settings| {
+                            settings
+                                .taskbar
+                                .hover_cards
+                                .entry(instance_id.id().to_owned())
+                                .or_default()
+                                .insert(brick.clone(), checked);
+                        })
+                    }),
+                )
+            });
             table = table.child(
                 div()
                     .flex()
@@ -418,7 +444,10 @@ impl SettingsWindow {
                     .border_color(theme.divider)
                     .child(div().flex_1().text_size(px(14.0)).child(label))
                     .child(div().w(px(56.0)).flex().justify_center().child(home))
-                    .child(div().w(px(56.0)).flex().justify_center().child(tab)),
+                    .child(div().w(px(56.0)).flex().justify_center().child(tab))
+                    .when_some(hover, |row, checkbox| {
+                        row.child(div().w(px(76.0)).flex().justify_center().child(checkbox))
+                    }),
             );
         }
         let card_id = format!("popup-cards-{}", instance_id.id());
@@ -430,7 +459,9 @@ impl SettingsWindow {
         });
         let header = Row::new(card_id.clone(), crate::i18n::tr("popup-cards")).description(
             k,
-            if show_on_home {
+            if cfg!(windows) {
+                crate::i18n::tr("taskbar-hover-description")
+            } else if show_on_home {
                 crate::i18n::tr("choose-which-cards-this-account-shows-on-home-and-on-its-own-tab")
             } else {
                 crate::i18n::tr("choose-which-cards-this-account-shows-on-its-own-tab-turn-on-show")

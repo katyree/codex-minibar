@@ -24,6 +24,31 @@ enum Dot {
     Caution,
 }
 
+/// What the API key row says while no key is saved.
+fn missing_key_description(instance: &ProviderInstance) -> String {
+    if !instance.is_primary() {
+        return crate::i18n::tr("add-the-key-of-the-account-this-instance-tracks").into();
+    }
+    match instance.driver {
+        ProviderKind::OpenCodeZen | ProviderKind::OpenCodeGo => {
+            crate::i18n::tr("optional-only-needed-without-opencode-sign-in-on-this-pc").into()
+        }
+        ProviderKind::Copilot => {
+            crate::i18n::tr("optional-only-needed-without-a-copilot-sign-in-in-your-editor").into()
+        }
+        ProviderKind::Kimi => {
+            crate::i18n::tr("optional-only-needed-without-kimi-cli-or-env").into()
+        }
+        driver => match crate::providers::keys::environment_names(driver).first() {
+            Some(name) => crate::i18n::format(
+                "add-the-api-key-of-the-account-to-track-or-set-env",
+                &[("env", (*name).to_owned())],
+            ),
+            None => crate::i18n::tr("add-the-key-of-the-account-this-instance-tracks").into(),
+        },
+    }
+}
+
 /// One-line status shared by the page header and the sidebar dot.
 fn status_line(instance: &ProviderInstance, status: &InstallStatus) -> (String, Option<Dot>) {
     let copy = crate::providers::drivers::settings_copy(instance.driver);
@@ -37,10 +62,10 @@ fn status_line(instance: &ProviderInstance, status: &InstallStatus) -> (String, 
         ProviderReadiness::NeedsSetup => Some(Dot::Caution),
     };
     #[cfg(windows)]
-    if instance.driver == ProviderKind::Muse
-        && status.app.as_deref() == Some(crate::providers::muse::chrome::SOURCE_NAME)
+    if instance.driver == ProviderKind::MuseAi
+        && status.app.as_deref() == Some(crate::providers::muse_ai::chrome::SOURCE_NAME)
     {
-        return (crate::providers::muse::chrome::SOURCE_NAME.into(), dot);
+        return (crate::providers::muse_ai::chrome::SOURCE_NAME.into(), dot);
     }
     if copy.credential == Credential::KeyAccounts {
         let keys = instance
@@ -71,41 +96,79 @@ fn status_line(instance: &ProviderInstance, status: &InstallStatus) -> (String, 
     }
     let text = match readiness {
         ProviderReadiness::Checking => crate::i18n::tr("checking").to_owned(),
-        ProviderReadiness::NeedsSetup if instance.driver == ProviderKind::Freebuff => {
+        ProviderReadiness::NeedsSetup
+            if matches!(instance.driver, ProviderKind::Freebuff | ProviderKind::Muse) =>
+        {
             copy.not_found.to_owned()
         }
-        ProviderReadiness::NeedsSetup => match copy.credential {
-            Credential::BrowserSession => crate::i18n::tr("muse-session-missing").to_owned(),
-            Credential::ApiKey => {
-                if instance.is_primary() {
-                    crate::i18n::tr("needs-an-api-key-or-opencode-sign-in").to_owned()
-                } else {
-                    crate::i18n::tr("needs-an-api-key").to_owned()
-                }
+        ProviderReadiness::NeedsSetup => match instance.driver {
+            ProviderKind::Copilot if instance.is_primary() => {
+                crate::i18n::tr("needs-a-copilot-sign-in-or-a-github-token").to_owned()
             }
-            _ => crate::i18n::tr("not-found-set-its-folder-under-runtime").to_owned(),
+            ProviderKind::Copilot => crate::i18n::tr("needs-a-github-token").to_owned(),
+            ProviderKind::Zai
+            | ProviderKind::Kimi
+            | ProviderKind::DeepSeek
+            | ProviderKind::Groq => crate::i18n::tr("needs-an-api-key").to_owned(),
+            ProviderKind::Zed => crate::i18n::tr("sign-in-to-zed-first").to_owned(),
+            _ => match copy.credential {
+                Credential::BrowserSession => crate::i18n::tr("muse-session-missing").to_owned(),
+                Credential::ApiKey => {
+                    if instance.is_primary() {
+                        crate::i18n::tr("needs-an-api-key-or-opencode-sign-in").to_owned()
+                    } else {
+                        crate::i18n::tr("needs-an-api-key").to_owned()
+                    }
+                }
+                _ => crate::i18n::tr("not-found-set-its-folder-under-runtime").to_owned(),
+            },
         },
-        ProviderReadiness::Ready => match copy.credential {
-            Credential::BrowserSession => crate::i18n::tr("muse-session-saved").to_owned(),
-            Credential::ApiKey => {
-                if crate::providers::opencode::has_saved_key(instance) {
+        ProviderReadiness::Ready => match instance.driver {
+            ProviderKind::Zed => crate::i18n::tr("using-the-zed-editor-sign-in").to_owned(),
+            ProviderKind::Copilot
+            | ProviderKind::Zai
+            | ProviderKind::Kimi
+            | ProviderKind::DeepSeek
+            | ProviderKind::Groq => {
+                if crate::providers::keys::has_saved_key(instance.provider_id()) {
                     crate::i18n::tr("using-a-saved-api-key").to_owned()
+                } else if instance.driver == ProviderKind::Copilot {
+                    if crate::providers::copilot::has_editor_token() {
+                        crate::i18n::tr("using-the-copilot-sign-in-from-your-editor").to_owned()
+                    } else {
+                        crate::i18n::tr("using-github-cli-sign-in").to_owned()
+                    }
+                } else if instance.driver == ProviderKind::Kimi
+                    && crate::providers::keys::resolve_env(ProviderKind::Kimi).is_none()
+                    && crate::providers::kimi::has_cli_credentials()
+                {
+                    crate::i18n::tr("using-kimi-code-cli-sign-in").to_owned()
                 } else {
-                    crate::i18n::tr("using-opencode-sign-in-or-local-history").to_owned()
+                    crate::i18n::tr("using-an-api-key-from-the-environment").to_owned()
                 }
             }
-            _ => match status.used {
-                Some(InstallSource::Cli) => {
-                    crate::i18n::format("reading-cli", &[("cli", copy.cli.to_string())])
+            _ => match copy.credential {
+                Credential::BrowserSession => crate::i18n::tr("muse-session-saved").to_owned(),
+                Credential::ApiKey => {
+                    if crate::providers::opencode::has_saved_key(instance) {
+                        crate::i18n::tr("using-a-saved-api-key").to_owned()
+                    } else {
+                        crate::i18n::tr("using-opencode-sign-in-or-local-history").to_owned()
+                    }
                 }
-                Some(InstallSource::Crew) => {
-                    crate::i18n::format("reading-crew", &[("crew", copy.crew.to_string())])
-                }
-                Some(InstallSource::App) => {
-                    crate::i18n::format("reading-app", &[("app", copy.app.to_string())])
-                }
-                // Read straight from the sign-in, without the app or CLI.
-                None => crate::i18n::tr("found-on-this-pc").to_owned(),
+                _ => match status.used {
+                    Some(InstallSource::Cli) => {
+                        crate::i18n::format("reading-cli", &[("cli", copy.cli.to_string())])
+                    }
+                    Some(InstallSource::Crew) => {
+                        crate::i18n::format("reading-crew", &[("crew", copy.crew.to_string())])
+                    }
+                    Some(InstallSource::App) => {
+                        crate::i18n::format("reading-app", &[("app", copy.app.to_string())])
+                    }
+                    // Read straight from the sign-in, without the app or CLI.
+                    None => crate::i18n::tr("found-on-this-pc").to_owned(),
+                },
             },
         },
     };
@@ -203,7 +266,7 @@ impl SettingsWindow {
         }
         let mut sections = Vec::new();
         sections.extend(self.general_section(&instance, k, window, cx));
-        sections.extend(self.account_section(&instance, k, cx));
+        sections.extend(self.account_section(&instance, k, window, cx));
         sections.extend(self.runtime_section(&instance, &status, k, window, cx));
         sections.extend(self.features_section(&instance, k, cx));
         sections.push(kit::section_heading(k, crate::i18n::tr("appearance")));
@@ -280,6 +343,9 @@ impl SettingsWindow {
         status_row = status_row.child(kit::text(status_text, 13.0, theme.text_secondary));
         if crate::providers::instances::Capabilities::of(instance).limits_only() {
             status_row = status_row.child(kit::chip(k, crate::i18n::tr("limits-only")));
+        }
+        if crate::providers::registry::descriptor(instance.driver).beta {
+            status_row = status_row.child(kit::beta_chip(k, "provider-beta"));
         }
         let color = if instance.enabled {
             crate::ui::gui::color::brand(instance.driver, theme.dark)
@@ -358,15 +424,17 @@ impl SettingsWindow {
                         theme.text_secondary,
                     ))
                     .child(toggle)
-                    .child(
-                        Button::icon_only(
-                            format!("provider-delete-{}", provider.id()),
-                            "trash-fill",
+                    .when(instance.t3_id.is_none(), |el| {
+                        el.child(
+                            Button::icon_only(
+                                format!("provider-delete-{}", provider.id()),
+                                "trash-fill",
+                            )
+                            .tooltip(crate::i18n::tr("delete-provider"))
+                            .on_click(delete)
+                            .render(k),
                         )
-                        .tooltip(crate::i18n::tr("delete-provider"))
-                        .on_click(delete)
-                        .render(k),
-                    ),
+                    }),
             )
             .into_any_element()
     }
@@ -431,7 +499,7 @@ impl SettingsWindow {
                 }
             }),
         );
-        let rows = vec![
+        let mut rows = vec![
             Row::new("provider-name", crate::i18n::tr("display-name"))
                 .description(
                     k,
@@ -452,11 +520,98 @@ impl SettingsWindow {
             Row::new("provider-badge-color", crate::i18n::tr("badge-color"))
                 .description(
                     k,
-                    crate::i18n::tr("auto-uses-a-neutral-plate-that-follows-the-theme"),
+                    if instance.t3_accent.is_some() {
+                        format!("{} (T3 Code)", crate::i18n::tr("auto"))
+                    } else {
+                        crate::i18n::tr("auto-uses-a-neutral-plate-that-follows-the-theme")
+                            .to_owned()
+                    },
                 )
                 .detail(div().pt(px(12.0)).child(badge_color).into_any_element())
                 .render(k),
-            kit::toggle_row(
+        ];
+        let in_multi_group = !instance.is_standalone()
+            && self
+                .settings
+                .instances
+                .iter()
+                .filter(|other| other.enabled && instance.same_group(other))
+                .count()
+                >= 2;
+        if in_multi_group {
+            let driver = instance.driver;
+            let group_name = instance.group_name().map(str::to_owned);
+            let group_key = crate::settings::HomeWidgetId::group(driver, group_name.as_deref());
+            let group_shown = self
+                .settings
+                .shows_group_on_home(driver, group_name.as_deref())
+                && self.settings.popup_visibility.group_visible_on_home(
+                    group_key.id(),
+                    driver,
+                    self.settings.usage_stats_enabled,
+                );
+            let home_group_name = group_name.clone();
+            rows.push(kit::toggle_row(
+                k,
+                format!("provider-{}-group-home", provider.id()),
+                crate::i18n::tr("show-group-on-home"),
+                Some(crate::i18n::tr("show-group-on-home-hint").into()),
+                group_shown,
+                Self::h(cx, move |this, value: bool, _, cx| {
+                    let group_name = home_group_name.clone();
+                    this.edit(cx, move |settings| {
+                        settings.set_group_show_on_home(driver, group_name.as_deref(), value);
+                        if value {
+                            let key =
+                                crate::settings::HomeWidgetId::group(driver, group_name.as_deref());
+                            if !settings.popup_visibility.group_visible_on_home(
+                                key.id(),
+                                driver,
+                                settings.usage_stats_enabled,
+                            ) {
+                                settings.popup_visibility.groups.remove(key.id());
+                            }
+                        }
+                    });
+                }),
+            ));
+            if crate::providers::registry::descriptor(driver).include_in_total_spend {
+                let combine_group_name = group_name.clone();
+                let combined_in_usage = self
+                    .settings
+                    .combines_group_in_usage(driver, group_name.as_deref());
+                rows.push(kit::toggle_row(
+                    k,
+                    format!("provider-{}-group-usage-combine", provider.id()),
+                    crate::i18n::tr("combine-group-in-usage"),
+                    Some(crate::i18n::tr("combine-group-in-usage-hint").into()),
+                    combined_in_usage,
+                    Self::h(cx, move |this, value: bool, _, cx| {
+                        let group_name = combine_group_name.clone();
+                        this.edit(cx, move |settings| {
+                            settings.set_group_combine_in_usage(
+                                driver,
+                                group_name.as_deref(),
+                                value,
+                            );
+                        });
+                    }),
+                ));
+            }
+            rows.push(kit::toggle_row(
+                k,
+                format!("provider-{}-individual-home", provider.id()),
+                crate::i18n::tr("show-account-individually-on-home"),
+                Some(crate::i18n::tr("show-account-individually-on-home-hint").into()),
+                instance.show_individually_on_home,
+                Self::h(cx, move |this, value: bool, _, cx| {
+                    this.edit_instance(cx, provider, move |instance| {
+                        instance.show_individually_on_home = value;
+                    })
+                }),
+            ));
+        } else {
+            rows.push(kit::toggle_row(
                 k,
                 format!("provider-{}-home", provider.id()),
                 crate::i18n::tr("show-on-home"),
@@ -468,18 +623,93 @@ impl SettingsWindow {
                 Self::h(cx, move |this, value: bool, _, cx| {
                     this.edit_instance(cx, provider, move |instance| instance.show_on_home = value)
                 }),
-            ),
-        ];
+            ));
+        }
+        if crate::providers::registry::descriptor(instance.driver).supports_multiple_instances {
+            rows.insert(1, self.account_group_row(instance, k, cx));
+        }
         vec![
             kit::section_heading(k, crate::i18n::tr("general")),
             kit::card(k, rows),
         ]
     }
 
+    fn account_group_row(
+        &self,
+        instance: &ProviderInstance,
+        k: &mut Kit,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        let provider = instance.provider_id();
+        let mut names = self
+            .settings
+            .instances
+            .iter()
+            .filter(|candidate| candidate.driver == instance.driver)
+            .filter_map(|candidate| candidate.group_name().map(str::to_owned))
+            .collect::<Vec<_>>();
+        names.sort();
+        names.dedup();
+        let selected = match instance.group_kind() {
+            crate::providers::instances::AccountGroupKind::Shared => 0,
+            crate::providers::instances::AccountGroupKind::Standalone => 1,
+            crate::providers::instances::AccountGroupKind::Named(name) => names
+                .iter()
+                .position(|candidate| candidate == name)
+                .map_or(0, |i| i + 2),
+        };
+        let labels = [
+            crate::i18n::tr("account-group-shared").into(),
+            crate::i18n::tr("account-group-standalone").into(),
+        ]
+        .into_iter()
+        .chain(names.iter().cloned().map(Into::into))
+        .collect();
+        let row = Row::new("account-group", crate::i18n::tr("account-group"))
+            .description(k, crate::i18n::tr("account-group-hint"))
+            .trailing(kit::dropdown(
+                k,
+                format!("group-picker-{}", provider.id()),
+                labels,
+                Some(selected),
+                false,
+                170.,
+                Self::h(cx, move |this, choice: usize, _, cx| {
+                    let (name, standalone) = match choice {
+                        0 => (String::new(), false),
+                        1 => (String::new(), true),
+                        idx => (names.get(idx - 2).cloned().unwrap_or_default(), false),
+                    };
+                    this.edit_instance(cx, provider, move |instance| {
+                        instance.account_group = name;
+                        instance.standalone = standalone;
+                    });
+                }),
+            ));
+        let label = if instance.group_name().is_some() {
+            crate::i18n::tr("edit")
+        } else {
+            crate::i18n::tr("create-account-group")
+        };
+        row.trailing(
+            Button::new(format!("group-editor-{}", provider.id()), label)
+                .on_click(Self::h(cx, move |this, (), window, cx| {
+                    if let Some(instance) = this.instance(provider) {
+                        let dialog =
+                            ProviderDialog::account_group(instance, &this.settings.instances);
+                        this.open_provider_dialog(dialog, window, cx);
+                    }
+                }))
+                .render(k),
+        )
+        .render(k)
+    }
+
     fn account_section(
         &mut self,
         instance: &ProviderInstance,
         k: &mut Kit,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let provider = instance.provider_id();
@@ -488,7 +718,7 @@ impl SettingsWindow {
         }
         match crate::providers::drivers::settings_copy(instance.driver).credential {
             Credential::BrowserSession => {
-                let configured = crate::providers::muse::session_is_configured(&instance.id);
+                let configured = crate::providers::muse_ai::session_is_configured(&instance.id);
                 let open = |kind: ProviderDialogKind| {
                     Self::h(cx, move |this, (), window, cx| {
                         this.open_provider_dialog(ProviderDialog::new(kind.clone()), window, cx)
@@ -533,7 +763,7 @@ impl SettingsWindow {
             Credential::ApiKey if instance.driver == ProviderKind::OpenCodeGo => {
                 return self.opencode_go_keys_section(instance, k, cx);
             }
-            Credential::ApiKey => return self.opencode_key_section(instance, k, cx),
+            Credential::ApiKey => return self.api_key_section(instance, k, window, cx),
             Credential::Login
                 if !crate::providers::registry::descriptor(instance.driver).config_folder =>
             {
@@ -658,8 +888,14 @@ impl SettingsWindow {
         let driver = instance.driver;
         let copy = crate::providers::drivers::settings_copy(driver);
         if matches!(
-            copy.credential,
-            Credential::KeyAccounts | Credential::BrowserSession
+            driver,
+            ProviderKind::OpenRouter
+                | ProviderKind::MuseAi
+                | ProviderKind::Copilot
+                | ProviderKind::Zai
+                | ProviderKind::Kimi
+                | ProviderKind::DeepSeek
+                | ProviderKind::Groq
         ) {
             return Vec::new();
         }
@@ -675,6 +911,10 @@ impl SettingsWindow {
             ),
             None,
         )];
+        if driver == ProviderKind::Zed {
+            out.push(self.zed_source_card(status, k));
+            return out;
+        }
         if copy.credential == Credential::ApiKey {
             if instance.is_primary() {
                 out.push(self.opencode_source_card(status, k));
@@ -741,7 +981,8 @@ impl SettingsWindow {
         if !cards.is_empty() {
             out.push(kit::card(k, cards));
         }
-        if crate::providers::registry::descriptor(driver).config_folder {
+        if instance.t3_id.is_none() && crate::providers::registry::descriptor(driver).config_folder
+        {
             out.extend(self.source_settings(instance, &copy, k, window, cx));
         }
         if crate::providers::drivers::source_path_field(driver, InstallSource::App)
@@ -1131,7 +1372,51 @@ impl SettingsWindow {
                 })
             }),
         )];
-        if descriptor.supports_activation {
+        if descriptor.supports_secondary_activation {
+            rows.push(kit::toggle_row_with(
+                k,
+                format!("provider-{}-auto", provider.id()),
+                crate::i18n::format(
+                    "automatic-activation-pool",
+                    &[("pool", crate::i18n::tr("gemini-5h").to_owned())],
+                ),
+                Some(
+                    crate::i18n::tr(
+                        "starts-this-account-s-5-hour-window-when-it-resets-using-its-own",
+                    )
+                    .into(),
+                ),
+                instance.auto_activation,
+                Capabilities::reason(instance, Capability::AutoActivation).map(SharedString::from),
+                Self::h(cx, move |this, value: bool, _, cx| {
+                    this.edit_instance(cx, provider, move |instance| {
+                        instance.auto_activation = value
+                    })
+                }),
+            ));
+            rows.push(kit::toggle_row_with(
+                k,
+                format!("provider-{}-auto-secondary", provider.id()),
+                crate::i18n::format(
+                    "automatic-activation-pool",
+                    &[("pool", crate::i18n::tr("claude-gpt-5h").to_owned())],
+                ),
+                Some(
+                    crate::i18n::tr(
+                        "starts-this-account-s-5-hour-window-when-it-resets-using-its-own",
+                    )
+                    .into(),
+                ),
+                instance.auto_activation_secondary,
+                Capabilities::reason(instance, Capability::AutoActivationSecondary)
+                    .map(SharedString::from),
+                Self::h(cx, move |this, value: bool, _, cx| {
+                    this.edit_instance(cx, provider, move |instance| {
+                        instance.auto_activation_secondary = value
+                    })
+                }),
+            ));
+        } else if descriptor.supports_activation {
             rows.push(kit::toggle_row_with(
                 k,
                 format!("provider-{}-auto", provider.id()),
@@ -1228,19 +1513,61 @@ impl SettingsWindow {
         kit::row_card(k, row)
     }
 
-    fn opencode_key_section(
+    fn zed_source_card(&self, status: &InstallStatus, k: &Kit) -> AnyElement {
+        if status.checking {
+            return kit::row_card(
+                k,
+                Row::new("sources-checking", checking_message(status))
+                    .icon(kit::row_icon(k, "arrow-clockwise-bold")),
+            );
+        }
+        let found = status.signed_in;
+        let mut row = Row::new("source-zed", crate::i18n::tr("zed-sign-in"))
+            .icon(kit::row_icon(k, "key-fill"))
+            .description(
+                k,
+                if found {
+                    crate::i18n::tr("found-a-zed-sign-in-on-this-pc")
+                } else {
+                    crate::i18n::tr("not-found-sign-in-to-zed-before-enabling-it")
+                },
+            );
+        if found {
+            row = row.trailing(kit::status_dot(k.theme.success));
+        }
+        row = row.trailing(
+            kit::text(
+                if found {
+                    crate::i18n::tr("found")
+                } else {
+                    crate::i18n::tr("not-found")
+                },
+                12.0,
+                k.theme.text_secondary,
+            )
+            .into_any_element(),
+        );
+        kit::row_card(k, row)
+    }
+
+    fn api_key_section(
         &mut self,
         instance: &ProviderInstance,
         k: &mut Kit,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let provider = instance.provider_id();
-        let saved_key = crate::providers::opencode::manual_key(provider)
+        let saved_key = crate::providers::keys::manual_key(provider)
             .ok()
             .flatten()
             .filter(|value| !value.trim().is_empty());
-        let row = Row::new("opencode-api-key", crate::i18n::tr("api-key"))
-            .icon(kit::row_icon(k, "key-fill"));
+        let label = if instance.driver == ProviderKind::Copilot {
+            crate::i18n::tr("github-token")
+        } else {
+            crate::i18n::tr("api-key")
+        };
+        let row = Row::new("opencode-api-key", label).icon(kit::row_icon(k, "key-fill"));
         let row = match saved_key {
             Some(key) => row
                 .description(
@@ -1278,14 +1605,7 @@ impl SettingsWindow {
                     }),
                 )),
             None => row
-                .description(
-                    k,
-                    if instance.is_primary() {
-                        crate::i18n::tr("optional-only-needed-without-opencode-sign-in-on-this-pc")
-                    } else {
-                        crate::i18n::tr("add-the-key-of-the-account-this-instance-tracks")
-                    },
-                )
+                .description(k, missing_key_description(instance))
                 .trailing(
                     Button::new("opencode-add-key", crate::i18n::tr("add-api-key"))
                         .with_icon("plus-bold")
@@ -1303,9 +1623,41 @@ impl SettingsWindow {
                         .render(k),
                 ),
         };
+        let mut rows = vec![row.render(k)];
+        if instance.driver == ProviderKind::Groq {
+            let model_input = self.input(
+                format!("provider-{}-groq-model", provider.id()),
+                instance.groq_model.as_deref().unwrap_or(""),
+                crate::providers::groq::DEFAULT_MODEL,
+                false,
+                false,
+                window,
+                cx,
+                move |this, value, _, _, cx| {
+                    let next = (!value.trim().is_empty()).then(|| value.trim().to_owned());
+                    if this
+                        .instance(provider)
+                        .is_some_and(|instance| instance.groq_model != next)
+                    {
+                        this.edit_instance(cx, provider, move |instance| {
+                            instance.groq_model = next.clone();
+                            instance.credentials_revision =
+                                instance.credentials_revision.wrapping_add(1);
+                        });
+                    }
+                },
+            );
+            rows.push(
+                Row::new("groq-model", crate::i18n::tr("groq-model"))
+                    .icon(kit::row_icon(k, "sparkle-fill"))
+                    .description(k, crate::i18n::tr("groq-model-description"))
+                    .trailing(kit::text_field(k, &model_input, Some(220.0), window, cx))
+                    .render(k),
+            );
+        }
         vec![
             kit::section_heading(k, crate::i18n::tr("account")),
-            kit::row_card(k, row),
+            kit::card(k, rows),
         ]
     }
 

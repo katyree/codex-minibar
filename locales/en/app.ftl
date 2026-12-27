@@ -626,7 +626,7 @@ start-a-5-hour-session-at-a-set-time = Start a 5-hour session at a set time.
 time = Time
 
 # src/ui/settings_window/activation.rs
-turn-on-codex-or-claude-in-providers-first-with-a-config-folder-l = Turn on Codex or Claude in Providers first, with a config folder login.
+turn-on-codex-or-claude-in-providers-first-with-a-config-folder-l = Turn on Codex, Claude, or Antigravity in Providers first.
 
 # src/ui/settings_window/activation.rs
 no-quiet-periods-yet = No quiet periods yet.
@@ -1262,7 +1262,7 @@ setup-could-not-be-saved = Setup could not be saved
 detected = Detected
 
 # src/ui/settings_window/onboarding.rs
-starts-a-new-codex-or-claude-session-as-soon-as-a-window-is-avail = Starts a new Codex or Claude session as soon as a window is available, instead of waiting for your first request.
+starts-a-new-codex-or-claude-session-as-soon-as-a-window-is-avail = Starts a new Codex, Claude, or Antigravity (Gemini) session as soon as a window is available, instead of waiting for your first request.
 
 # src/ui/settings_window/onboarding.rs
 collect-usage-data = Collect usage data
@@ -2810,8 +2810,17 @@ taskbar-show-labels = Show labels
 taskbar-show-labels-description = Short names like 5h and 7d next to the values.
 taskbar-show-values = Show percentages
 taskbar-show-values-description = The quota percentages on the widget.
+taskbar-show-account-count = Show available accounts
+taskbar-show-account-count-description = How many accounts in a group still have quota left (for example, 2/3).
 taskbar-show-pace = Show pace
 taskbar-show-pace-description = A mark where usage would be right now at an even burn.
+taskbar-show-pace-percentage = Show pace percentage
+taskbar-show-pace-percentage-description = Shows how much more or less quota you've used than expected at an even pace.
+taskbar-color-pace = Color pace indicator
+taskbar-color-pace-description = Red indicates a deficit and green indicates a reserve.
+taskbar-pace-sign = Pace sign
+taskbar-pace-sign-deficit = + for deficit
+taskbar-pace-sign-reserve = + for reserve
 taskbar-all-accounts = Combine all accounts
 taskbar-all-accounts-description = Shows the total of every enabled account of this provider: the average left and how many still have quota. The popup lists each account.
 taskbar-all-accounts-title = { $provider } · all accounts
@@ -3147,3 +3156,106 @@ freebuff-runtime-description = Reads daily hours and the wallet balance from you
 freebuff-sign-in-rejected = Freebuff rejected your sign-in. Sign in again in Freebuff.
 freebuff-keychain-unavailable = The Freebuff token could not be read from your system credential store.
 freebuff-quota-unavailable = Freebuff did not report a quota for this account.
+
+muse-cli-folder = Muse Code CLI folder
+muse-cli-folder-description = Folder containing the muse launcher. Leave blank to find it automatically.
+muse-sign-in-found = Found a Muse Code sign-in on this device.
+muse-sign-in-required = Run `muse login` to sign in to Muse Code.
+muse-runtime-description = Reads your Muse Code plan, 5-hour and weekly usage, and token history from your Muse Code CLI sign-in.
+muse-sign-in-rejected = Muse Code rejected your sign-in. Run `muse login` again.
+muse-device-login-required = Muse Code needs a device sign-in. Run `muse login` again.
+muse-keychain-unavailable = The Muse Code token could not be read from your system credential store.
+muse-payment-required = Muse Code needs a payment method. Finish billing at dev.meta.ai.
+muse-no-subscription = No Muse Code subscription is active for this sign-in.
+
+add-activation-provider-in-providers-first = Add Codex, Claude, or Antigravity in Providers first.
+quota-pool = Quota pool
+both = Both
+provider-pool-label = { $provider } · { $pool }
+automatic-activation-pool = Automatic activation · { $pool }
+
+quota-history = Quota history
+quota-history-reset = Reset detected
+quota-history-before = Before { $value }
+quota-history-since = Unchanged since { $when }
+quota-history-gap = No readings
+quota-zoom-in = Zoom in
+quota-zoom-out = Zoom out
+quota-zoom-help = Scroll to zoom. Drag to pan. Double-click to toggle zoom.
+quota-history-summary = Average used { $average }% · Limit reached in { $hits } of { $total } periods
+quota-history-summary-left = Average remaining { $average }% · Limit reached in { $hits } of { $total } periods
+
+taskbar-hover = Widget
+taskbar-hover-description = Choose cards for Home, the provider tab and the preview when hovering over a taskbar widget.
+
+account-group = Account group
+group-overview = Overview
+account-group-hint = Combine limits for selected accounts of this provider.
+create-account-group = Create group
+account-group-required = Enter a group name and select at least one available account.
+account-group-exists = This provider already has a group with that name.
+disband-account-group = Disband group
+disband-account-group-confirm = Group "{$name}" will be removed. All {$count} accounts will remain available individually, keeping their settings and usage history. Widgets linked to this group will be disabled.
+account-group-disbanded = Group "{$name}" disbanded
+account-group-shared = Shared (default)
+account-group-standalone = Standalone
+show-group-on-home = Show group overview on Home
+show-group-on-home-hint = Displays combined limits for all accounts in this group on the Home tab.
+combine-group-in-usage = Combine group in Usage
+combine-group-in-usage-hint = Sum this group’s accounts into one entry in the Home Usage widget and on the Usage tab.
+show-account-individually-on-home = Show this account separately on Home
+show-account-individually-on-home-hint = Adds an individual card for this account on Home alongside or instead of the group overview.
+
+home-widgets = Home widgets
+home-widgets-hint = Drag widgets onto Home to add them, or drag them back here to remove.
+home-widgets-hint-wayland = Click a widget to add it to Home, or click × on Home to remove it.
+home-widget-added = Added
+home-widget-remove = Remove from Home
+home-widget-drop-to-add = Drop here to add to Home
+home-widget-drop-to-remove = Drop here to remove from Home
+home-widget-sample = Sample
+home-empty-title = Home is empty
+home-empty-hint = Edit Home to add widgets from your enabled providers.
+
+# src/providers/registry.rs (beta providers)
+beta = Beta
+beta-provider-tooltip = New in Minibar and not yet tested with many accounts. Please report anything that looks wrong on GitHub.
+premium-requests = Premium requests
+chat = Chat
+mcp-tools = MCP
+edit-predictions = Edit predictions
+github-token = GitHub token
+minibar-forgets-the-saved-token-of-name-copilot = Minibar forgets the saved token of { $v0 }. It keeps working with a Copilot sign-in in your editor.
+minibar-forgets-the-saved-key-of-name = Minibar forgets the saved key of { $v0 }.
+api-key-from-the-environment = API key from the environment
+copilot-editor-sign-in = Copilot sign-in in your editor
+zed-sign-in = Zed editor sign-in
+copilot-provider-description = Reads Copilot premium-request and chat quotas from the Copilot sign-in in your editor or a GitHub token.
+zai-provider-description = Reads the 5-hour, weekly and MCP quotas of a Z.ai GLM Coding Plan with an API key.
+kimi-provider-description = Reads the 5-hour, weekly and monthly Kimi Code quotas with a Kimi Code API key.
+deepseek-provider-description = Reads the DeepSeek API balance with an API key.
+zed-provider-description = Reads Zed edit predictions and plan from the Zed editor's sign-in.
+needs-a-copilot-sign-in-or-a-github-token = Needs a Copilot sign-in or a GitHub token
+needs-a-github-token = Needs a GitHub token
+sign-in-to-zed-first = Sign in to Zed first
+using-the-zed-editor-sign-in = Using the Zed editor sign-in
+using-the-copilot-sign-in-from-your-editor = Using the Copilot sign-in from your editor
+using-an-api-key-from-the-environment = Using an API key from the environment
+optional-only-needed-without-a-copilot-sign-in-in-your-editor = Optional. Only needed without a Copilot sign-in in your editor.
+add-the-api-key-of-the-account-to-track-or-set-env = Add the API key of the account to track, or set { $env } before starting Minibar.
+found-a-copilot-sign-in-on-this-pc = Found a Copilot sign-in on this PC.
+not-found-sign-in-to-copilot-in-your-editor-or-add-a-token-later = Not found. Sign in to Copilot in your editor, or add a GitHub token later.
+found-an-api-key = Found an API key.
+add-its-api-key-in-providers-after-setup = Add its API key in Providers after setup.
+found-a-zed-sign-in-on-this-pc = Found a Zed sign-in on this PC.
+not-found-sign-in-to-zed-before-enabling-it = Not found. Sign in to Zed before enabling it.
+daily-requests = Daily requests
+tokens-per-minute = Tokens / min
+groq-provider-description = Reads per-model daily request and per-minute token rate-limit headers from GroqCloud with an API key (uses one request per refresh).
+groq-model = Model
+groq-model-description = Model whose rate-limit headers are queried. Leave empty for llama-3.1-8b-instant.
+github-cli-sign-in = GitHub CLI sign-in
+using-github-cli-sign-in = Using the GitHub CLI sign-in
+kimi-code-cli-sign-in = Kimi Code CLI sign-in
+using-kimi-code-cli-sign-in = Using the Kimi Code CLI sign-in
+optional-only-needed-without-kimi-cli-or-env = Optional. Only needed without a Kimi Code CLI sign-in or KIMI_CODE_API_KEY.

@@ -425,7 +425,7 @@ start-a-5-hour-session-at-a-set-time = Iniciar uma sessão de 5 horas em um hor�
 
 time = Horário
 
-turn-on-codex-or-claude-in-providers-first-with-a-config-folder-l = Ative Codex ou Claude em Provedores primeiro, com login por pasta de configuração.
+turn-on-codex-or-claude-in-providers-first-with-a-config-folder-l = Ative Codex, Claude ou Antigravity em Provedores primeiro.
 
 no-quiet-periods-yet = Ainda não há períodos de pausa.
 
@@ -858,7 +858,7 @@ setup-could-not-be-saved = Não foi possível salvar a configuração inicial
 
 detected = Detectado
 
-starts-a-new-codex-or-claude-session-as-soon-as-a-window-is-avail = Inicia uma nova sessão do Codex ou Claude assim que a janela fica disponível, sem esperar sua primeira solicitação.
+starts-a-new-codex-or-claude-session-as-soon-as-a-window-is-avail = Inicia uma nova sessão do Codex, Claude ou Antigravity (Gemini) assim que a janela fica disponível, sem esperar sua primeira solicitação.
 
 collect-usage-data = Coletar dados de uso
 
@@ -1911,8 +1911,17 @@ taskbar-show-labels = Mostrar rótulos
 taskbar-show-labels-description = Nomes curtos como 5 h e 7 d ao lado dos valores.
 taskbar-show-values = Mostrar porcentagens
 taskbar-show-values-description = As porcentagens das cotas no widget.
+taskbar-show-account-count = Mostrar contas disponíveis
+taskbar-show-account-count-description = Quantas contas de um grupo ainda têm cota disponível (por exemplo, 2/3).
 taskbar-show-pace = Mostrar ritmo
 taskbar-show-pace-description = Uma marca onde o uso estaria agora com um consumo uniforme.
+taskbar-show-pace-percentage = Mostrar ritmo em porcentagem
+taskbar-show-pace-percentage-description = Mostra quanto você consumiu a mais ou a menos do que o previsto para um ritmo uniforme.
+taskbar-color-pace = Colorir o indicador de ritmo
+taskbar-color-pace-description = Vermelho indica déficit e verde indica reserva.
+taskbar-pace-sign = Sinal do ritmo
+taskbar-pace-sign-deficit = + para déficit
+taskbar-pace-sign-reserve = + para reserva
 taskbar-all-accounts = Juntar todas as contas
 taskbar-all-accounts-description = Mostra o total de todas as contas ativas deste provedor: a média que sobra e quantas ainda têm cota. O popup lista cada conta.
 taskbar-all-accounts-title = { $provider } · todas as contas
@@ -2249,3 +2258,106 @@ freebuff-runtime-description = L? as horas di?rias e o saldo da carteira da sua 
 freebuff-sign-in-rejected = O Freebuff rejeitou sua sess?o. Entre novamente no Freebuff.
 freebuff-keychain-unavailable = Não foi possível ler o token do Freebuff no armazenamento de credenciais do sistema.
 freebuff-quota-unavailable = O Freebuff não informou uma cota para esta conta.
+
+muse-cli-folder = Pasta do Muse Code CLI
+muse-cli-folder-description = Pasta que contém o iniciador muse. Deixe em branco para encontrá-la automaticamente.
+muse-sign-in-found = Foi encontrado um login do Muse Code neste dispositivo.
+muse-sign-in-required = Execute `muse login` para entrar no Muse Code.
+muse-runtime-description = Lê seu plano do Muse Code, o uso de 5 horas e semanal e o histórico de tokens a partir do login do Muse Code CLI.
+muse-sign-in-rejected = O Muse Code recusou seu login. Execute `muse login` novamente.
+muse-device-login-required = O Muse Code precisa de um login de dispositivo. Execute `muse login` novamente.
+muse-keychain-unavailable = Não foi possível ler o token do Muse Code no armazenamento de credenciais do sistema.
+muse-payment-required = O Muse Code precisa de uma forma de pagamento. Conclua o faturamento em dev.meta.ai.
+muse-no-subscription = Nenhuma assinatura do Muse Code está ativa para este login.
+
+add-activation-provider-in-providers-first = Adicione Codex, Claude ou Antigravity em Provedores primeiro.
+quota-pool = Pool de cota
+both = Ambos
+provider-pool-label = { $provider } · { $pool }
+automatic-activation-pool = Ativação automática · { $pool }
+
+quota-history = Histórico de cotas
+quota-history-reset = Redefinição detectada
+quota-history-before = Antes { $value }
+quota-history-since = Sem alterações desde { $when }
+quota-history-gap = Sem leituras
+quota-zoom-in = Ampliar
+quota-zoom-out = Reduzir
+quota-zoom-help = Use a roda do mouse para ajustar o zoom. Arraste para mover. Clique duas vezes para alternar o zoom.
+quota-history-summary = Uso médio de { $average }% · Limite atingido em { $hits } de { $total } períodos
+quota-history-summary-left = Saldo médio restante { $average }% · Limite atingido em { $hits } de { $total } períodos
+
+taskbar-hover = Widget
+taskbar-hover-description = Escolha os cartões do Início, da aba do provedor e da prévia ao passar o cursor sobre o widget da barra de tarefas.
+
+account-group = Grupo de contas
+group-overview = Visão geral
+account-group-hint = Some os limites das contas selecionadas deste provedor.
+create-account-group = Criar grupo
+account-group-required = Digite um nome para o grupo e selecione pelo menos uma conta disponível.
+account-group-exists = Este provedor já tem um grupo com esse nome.
+disband-account-group = Desfazer grupo
+disband-account-group-confirm = O grupo "{$name}" será removido. Todas as {$count} contas continuarão disponíveis separadamente, mantendo suas configurações e histórico de uso. Os widgets vinculados a este grupo serão desativados.
+account-group-disbanded = Grupo "{$name}" desfeito
+account-group-shared = Compartilhado (padrão)
+account-group-standalone = Independente
+show-group-on-home = Mostrar resumo do grupo no Início
+show-group-on-home-hint = Exibe os limites combinados de todas as contas deste grupo na aba Início.
+combine-group-in-usage = Combinar grupo em Uso
+combine-group-in-usage-hint = Soma as contas deste grupo em uma única entrada no widget de Uso no Início e na aba Uso.
+show-account-individually-on-home = Mostrar esta conta separadamente no Início
+show-account-individually-on-home-hint = Adiciona um cartão individual para esta conta no Início junto ou no lugar do resumo do grupo.
+
+home-widgets = Widgets do Início
+home-widgets-hint = Arraste widgets para o Início para adicionar ou arraste de volta para cá para remover.
+home-widgets-hint-wayland = Clique em um widget para adicioná-lo ao Início ou clique em × no Início para remover.
+home-widget-added = Adicionado
+home-widget-remove = Remover do Início
+home-widget-drop-to-add = Solte aqui para adicionar ao Início
+home-widget-drop-to-remove = Solte aqui para remover do Início
+home-widget-sample = Exemplo
+home-empty-title = O Início está vazio
+home-empty-hint = Edite o Início para adicionar widgets dos seus provedores ativados.
+
+# src/providers/registry.rs (beta providers)
+beta = Beta
+beta-provider-tooltip = Novo no Minibar e ainda pouco testado. Informe no GitHub qualquer coisa que pareça errada.
+premium-requests = Solicitações premium
+chat = Chat
+mcp-tools = MCP
+edit-predictions = Previsões de edição
+github-token = Token do GitHub
+minibar-forgets-the-saved-token-of-name-copilot = O Minibar esquece o token salvo de { $v0 }. Ele continua funcionando com um login do Copilot no seu editor.
+minibar-forgets-the-saved-key-of-name = O Minibar esquece a chave salva de { $v0 }.
+api-key-from-the-environment = Chave de API do ambiente
+copilot-editor-sign-in = Login do Copilot no seu editor
+zed-sign-in = Login do editor Zed
+copilot-provider-description = Lê as cotas de solicitações premium e chat do Copilot a partir do login do Copilot no seu editor ou de um token do GitHub.
+zai-provider-description = Lê as cotas de 5 horas, semanais e de MCP de um Z.ai GLM Coding Plan com uma chave de API.
+kimi-provider-description = Lê as cotas de 5 horas, semanais e mensais do Kimi Code com uma chave de API do Kimi Code.
+deepseek-provider-description = Lê o saldo da API do DeepSeek com uma chave de API.
+zed-provider-description = Lê as previsões de edição e o plano do Zed a partir do login do editor Zed.
+needs-a-copilot-sign-in-or-a-github-token = Requer um login do Copilot ou um token do GitHub
+needs-a-github-token = Requer um token do GitHub
+sign-in-to-zed-first = Entre no Zed primeiro
+using-the-zed-editor-sign-in = Usando o login do editor Zed
+using-the-copilot-sign-in-from-your-editor = Usando o login do Copilot do seu editor
+using-an-api-key-from-the-environment = Usando uma chave de API do ambiente
+optional-only-needed-without-a-copilot-sign-in-in-your-editor = Opcional. Só é necessário sem um login do Copilot no seu editor.
+add-the-api-key-of-the-account-to-track-or-set-env = Adicione a chave de API da conta a acompanhar ou defina { $env } antes de iniciar o Minibar.
+found-a-copilot-sign-in-on-this-pc = Login do Copilot encontrado neste PC.
+not-found-sign-in-to-copilot-in-your-editor-or-add-a-token-later = Não encontrado. Entre no Copilot no seu editor ou adicione um token do GitHub depois.
+found-an-api-key = Chave de API encontrada.
+add-its-api-key-in-providers-after-setup = Adicione a chave de API em Provedores após a configuração.
+found-a-zed-sign-in-on-this-pc = Login do Zed encontrado neste PC.
+not-found-sign-in-to-zed-before-enabling-it = Não encontrado. Entre no Zed antes de ativá-lo.
+daily-requests = Solicitações diárias
+tokens-per-minute = Tokens / min
+groq-provider-description = Lê os cabeçalhos de limite diário de solicitações e de tokens por minuto por modelo do GroqCloud com uma chave de API (usa uma solicitação por atualização).
+groq-model = Modelo
+groq-model-description = Modelo cujos cabeçalhos de limite são consultados. Deixe em branco para llama-3.1-8b-instant.
+github-cli-sign-in = Login da GitHub CLI
+using-github-cli-sign-in = Usando o login da GitHub CLI
+kimi-code-cli-sign-in = Login da Kimi Code CLI
+using-kimi-code-cli-sign-in = Usando o login da Kimi Code CLI
+optional-only-needed-without-kimi-cli-or-env = Opcional. Necessário apenas sem login da Kimi Code CLI ou KIMI_CODE_API_KEY.

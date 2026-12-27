@@ -10,12 +10,11 @@ use std::{
     cell::{Cell, RefCell},
     collections::{HashMap, HashSet},
     rc::Rc,
-    sync::Arc,
     time::{Duration, Instant},
 };
 
 use gpui::{
-    Animation, AnimationExt, AnyElement, App, AppContext, Bounds, ClickEvent, CursorStyle,
+    Anchor, Animation, AnimationExt, AnyElement, App, AppContext, Bounds, ClickEvent, CursorStyle,
     ElementId, Entity, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Render, SharedString,
     StatefulInteractiveElement, Styled, Transformation, Window, anchored, canvas, deferred, div,
@@ -51,7 +50,7 @@ pub(crate) const CONTROL_RADIUS: f32 = 6.0;
 #[derive(Default)]
 pub(crate) struct Kit {
     pub(crate) theme: Theme,
-    text_system: Option<Arc<gpui::WindowTextSystem>>,
+    text_system: Option<Rc<gpui::WindowTextSystem>>,
     pub(crate) fx: Fx,
     heights: HashMap<u64, Rc<Cell<f32>>>,
     pub(crate) menus: Menus,
@@ -74,6 +73,8 @@ pub(crate) struct Kit {
     exiting: Cell<bool>,
     /// Dropdown caret glyph; the popup swaps in its Fluent chevron.
     pub(crate) caret: Option<&'static str>,
+    /// Clipped window viewport (e.g. the popup capsule's `SetWindowRgn` bounds).
+    pub(crate) viewport: Option<Bounds<Pixels>>,
 }
 
 impl Kit {
@@ -87,12 +88,13 @@ impl Kit {
 
     pub(crate) fn begin_frame(&mut self, theme: Theme, window: &Window) {
         self.theme = theme;
-        self.text_system = Some(Arc::clone(window.text_system()));
+        self.text_system = Some(Rc::clone(window.text_system()));
         let enabled = crate::ui::theme::animations_enabled();
         self.fx.begin_frame(enabled);
         self.hovers.begin_frame(enabled);
         self.cards.borrow_mut().clear();
         self.exiting.set(false);
+        self.viewport = None;
     }
 
     pub(crate) fn animate(&self) -> bool {
@@ -360,8 +362,9 @@ pub(crate) struct Menus {
     closed: Rc<RefCell<Option<(SharedString, Instant)>>>,
     /// The menu that is fading out, and when it started to.
     leaving: Rc<RefCell<Option<(SharedString, Instant)>>>,
-    /// Last painted width of each dropdown button, so its list matches it.
-    widths: Rc<RefCell<HashMap<SharedString, f32>>>,
+    /// Last painted bounds of each dropdown button, so its list matches its width
+    /// and clamps/flips cleanly inside a clipped popup capsule.
+    anchors: Rc<RefCell<HashMap<SharedString, Bounds<Pixels>>>>,
     /// Scroll state of the open menu's list, reset on every opening.
     list_scroll: Rc<RefCell<Option<(SharedString, gpui::ScrollHandle)>>>,
 }
@@ -555,6 +558,21 @@ pub(crate) fn chip(k: &Kit, label: impl Into<SharedString>) -> AnyElement {
         .into_any_element()
 }
 
+/// The `Beta` chip of a provider that still needs testing, explained on hover.
+pub(crate) fn beta_chip(k: &Kit, id: impl Into<SharedString>) -> AnyElement {
+    let chip = div()
+        .id(gpui::ElementId::Name(id.into()))
+        .px(px(6.0))
+        .py(px(1.0))
+        .rounded(px(5.0))
+        .bg(k.theme.accent_soft)
+        .text_size(px(11.0))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(k.theme.accent_text)
+        .child(crate::i18n::tr("beta"));
+    with_tooltip(k, chip, crate::i18n::tr("beta-provider-tooltip")).into_any_element()
+}
+
 /// An instance badge as a chip in a row.
 pub(crate) fn badge_plate(k: &Kit, badge: &crate::providers::instances::Badge) -> AnyElement {
     let (bg, fg) = k.theme.plate().colors(badge.color);
@@ -669,6 +687,7 @@ pub(crate) fn card_shadow(theme: &Theme) -> Vec<gpui::BoxShadow> {
         offset: point(px(0.0), px(1.0)),
         blur_radius: px(3.0),
         spread_radius: px(0.0),
+        inset: false,
     }]
 }
 
@@ -681,12 +700,14 @@ pub(crate) fn float_shadow(theme: &Theme, depth: f32) -> Vec<gpui::BoxShadow> {
             offset: point(px(0.0), px(1.0)),
             blur_radius: px(3.0),
             spread_radius: px(0.0),
+            inset: false,
         },
         gpui::BoxShadow {
             color: theme.shadow,
             offset: point(px(0.0), px(depth)),
             blur_radius: px(depth * 2.0),
             spread_radius: px(0.0),
+            inset: false,
         },
     ]
 }
@@ -1600,6 +1621,8 @@ struct MenuExtras {
     /// Presses inside these bounds (the control that opened the menu) do not
     /// dismiss it.
     anchor: Option<Rc<Cell<Option<Bounds<Pixels>>>>>,
+    /// Right-align the opened panel to the trigger button's right edge.
+    align_right: bool,
 }
 
 fn menu_panel(
@@ -1636,6 +1659,66 @@ fn menu_panel_with(
 ) -> AnyElement {
     let theme = &k.theme;
     let menus = k.menus.clone();
+    let anchor_bounds = k.menus.anchors.borrow().get(id).copied();
+    let capsule_placement = k.viewport.zip(anchor_bounds).map(|(capsule, button)| {
+        const CAPSULE_MARGIN: f32 = 8.0;
+        const TRIGGER_GAP: f32 = 4.0;
+        let entries = items.len() as f32;
+        let separators = items.iter().filter(|item| item.separator).count() as f32;
+        let estimated_h =
+            (8.0 + entries * 32.0 + (entries + separators - 1.0).max(0.0) * 2.0 + separators * 7.0)
+                .min(MENU_MAX_HEIGHT);
+        let max_panel_w = (f32::from(capsule.size.width) - CAPSULE_MARGIN * 2.0).max(120.0);
+        let panel_w = if extras.exact_width {
+            min_width.min(max_panel_w)
+        } else {
+            let max_label_w = k.text_system.as_ref().map_or(0.0, |ts| {
+                items
+                    .iter()
+                    .map(|item| {
+                        super::measure_text(
+                            ts,
+                            theme.font.clone(),
+                            14.0,
+                            FontWeight::NORMAL,
+                            &item.label,
+                        ) + if item.icon.is_some() { 24.0 } else { 0.0 }
+                    })
+                    .fold(0.0_f32, f32::max)
+            });
+            (max_label_w + 44.0).max(min_width).min(max_panel_w)
+        };
+        let space_below =
+            (f32::from(capsule.bottom() - button.bottom()) - CAPSULE_MARGIN - TRIGGER_GAP).max(0.0);
+        let space_above =
+            (f32::from(button.top() - capsule.top()) - CAPSULE_MARGIN - TRIGGER_GAP).max(0.0);
+        let open_above = estimated_h > space_below && space_above > space_below;
+        let avail_h = if open_above { space_above } else { space_below };
+        let max_h = avail_h.clamp(72.0, MENU_MAX_HEIGHT);
+        let left_edge = f32::from(capsule.left()) + CAPSULE_MARGIN;
+        let right_edge = (f32::from(capsule.right()) - CAPSULE_MARGIN).max(left_edge + panel_w);
+        let x = if extras.align_right {
+            f32::from(button.right()).clamp(left_edge + panel_w, right_edge)
+        } else {
+            f32::from(button.left()).clamp(left_edge, (right_edge - panel_w).max(left_edge))
+        };
+        let shown_h = max_h.min(estimated_h);
+        let y = if open_above {
+            let min_y = f32::from(capsule.top()) + CAPSULE_MARGIN + shown_h;
+            f32::from(button.top() - px(TRIGGER_GAP)).max(min_y)
+        } else {
+            let max_y = (f32::from(capsule.bottom()) - CAPSULE_MARGIN - shown_h)
+                .max(f32::from(capsule.top()) + CAPSULE_MARGIN);
+            f32::from(button.bottom() + px(TRIGGER_GAP)).min(max_y)
+        };
+        let corner = match (open_above, extras.align_right) {
+            (false, false) => Anchor::TopLeft,
+            (false, true) => Anchor::TopRight,
+            (true, false) => Anchor::BottomLeft,
+            (true, true) => Anchor::BottomRight,
+        };
+        (point(px(x), px(y)), corner, panel_w, max_h, open_above)
+    });
     // Dividers are list children too; scroll targets count them.
     let child_index = |item: usize| {
         item + items
@@ -1648,6 +1731,8 @@ fn menu_panel_with(
     if let Some(index) = extras.reveal {
         scroll.scroll_to_item(child_index(index));
     }
+    let list_max_h = capsule_placement.map_or(MENU_MAX_HEIGHT, |(_, _, _, max_h, _)| max_h);
+    let truncate_items = extras.exact_width || capsule_placement.is_some();
     let mut list = div()
         .id(eid(format!("menu-list-{id}")))
         .flex()
@@ -1656,7 +1741,7 @@ fn menu_panel_with(
         .gap(px(2.0))
         .map(|el| match extras.height {
             Some(height) => el.h(px(height)),
-            None => el.max_h(px(MENU_MAX_HEIGHT)),
+            None => el.max_h(px(list_max_h)),
         })
         .overflow_y_scroll()
         .track_scroll(&scroll);
@@ -1707,7 +1792,7 @@ fn menu_panel_with(
                 )
             })
             .when_some(item.icon, |el, name| el.child(icon(name, 14.0, color)))
-            .child(if extras.exact_width {
+            .child(if truncate_items {
                 div().flex_1().min_w_0().truncate().child(item.label)
             } else {
                 div().whitespace_nowrap().child(item.label)
@@ -1737,9 +1822,7 @@ fn menu_panel_with(
     let panel = div()
         .id(eid(format!("menu-panel-{id}")))
         .when(leaving.is_none(), |el| el.occlude())
-        .mt(px(4.0))
-        .min_w(px(min_width))
-        .when(extras.exact_width, |el| el.w(px(min_width)))
+        .on_scroll(|_, _, cx| cx.stop_propagation())
         .rounded(px(10.0))
         .bg(theme.popover)
         .shadow(float_shadow(theme, 8.0))
@@ -1755,6 +1838,48 @@ fn menu_panel_with(
             })
         })
         .child(list);
+    if let Some((pos, corner, panel_w, _, open_above)) = capsule_placement {
+        let slide = if open_above { 1.0 } else { -1.0 };
+        let panel = panel.w(px(panel_w)).overflow_hidden();
+        let panel: AnyElement = if let Some(opacity) = leaving {
+            k.exiting.set(true);
+            panel
+                .opacity(opacity)
+                .relative()
+                .top(px(slide * (1.0 - opacity) * 8.0))
+                .into_any_element()
+        } else if k.animate() {
+            panel
+                .relative()
+                .with_animation(
+                    eid(format!("menu-anim-{id}")),
+                    Animation::new(fx::FAST).with_easing(fx::ease_out_cubic),
+                    move |el, delta| el.opacity(delta).top(px(slide * (1.0 - delta) * 8.0)),
+                )
+                .into_any_element()
+        } else {
+            panel.into_any_element()
+        };
+        return div()
+            .absolute()
+            .top_full()
+            .left_0()
+            .child(
+                deferred(
+                    anchored()
+                        .position(pos)
+                        .anchor(corner)
+                        .snap_to_window_with_margin(px(8.0))
+                        .child(panel),
+                )
+                .with_priority(2),
+            )
+            .into_any_element();
+    }
+    let panel = panel
+        .mt(px(4.0))
+        .min_w(px(min_width))
+        .when(extras.exact_width, |el| el.w(px(min_width)));
     let panel: AnyElement = if let Some(opacity) = leaving {
         k.exiting.set(true);
         panel
@@ -1782,6 +1907,47 @@ fn menu_panel_with(
         .into_any_element()
 }
 
+struct DropdownStyle {
+    height: f32,
+    radius: f32,
+    padding_x: f32,
+    gap: f32,
+    text_size: f32,
+    font_weight: FontWeight,
+    custom_caret_size: f32,
+    default_caret_size: f32,
+    align_right: bool,
+    min_menu_width: f32,
+}
+
+impl DropdownStyle {
+    const STANDARD: Self = Self {
+        height: CONTROL_HEIGHT,
+        radius: CONTROL_RADIUS,
+        padding_x: 12.0,
+        gap: 8.0,
+        text_size: 13.0,
+        font_weight: FontWeight::NORMAL,
+        custom_caret_size: 14.0,
+        default_caret_size: 10.0,
+        align_right: false,
+        min_menu_width: 160.0,
+    };
+
+    const COMPACT: Self = Self {
+        height: 28.0,
+        radius: 8.0,
+        padding_x: 10.0,
+        gap: 6.0,
+        text_size: 12.0,
+        font_weight: FontWeight::SEMIBOLD,
+        custom_caret_size: 12.0,
+        default_caret_size: 10.0,
+        align_right: true,
+        min_menu_width: 120.0,
+    };
+}
+
 /// ComboBox: a button showing the current choice that opens a list.
 pub(crate) fn dropdown(
     k: &Kit,
@@ -1805,12 +1971,60 @@ pub(crate) fn dropdown_with_placeholder(
     placeholder: Option<SharedString>,
     on_select: Handler<usize>,
 ) -> AnyElement {
+    dropdown_styled(
+        k,
+        id,
+        options,
+        selected,
+        disabled,
+        width,
+        placeholder,
+        DropdownStyle::STANDARD,
+        on_select,
+    )
+}
+
+/// Compact right-aligned ComboBox at the 28 DIP height of inline pill headers.
+pub(crate) fn dropdown_compact(
+    k: &Kit,
+    id: impl Into<SharedString>,
+    options: Vec<SharedString>,
+    selected: Option<usize>,
+    disabled: bool,
+    width: f32,
+    on_select: Handler<usize>,
+) -> AnyElement {
+    dropdown_styled(
+        k,
+        id,
+        options,
+        selected,
+        disabled,
+        width,
+        None,
+        DropdownStyle::COMPACT,
+        on_select,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn dropdown_styled(
+    k: &Kit,
+    id: impl Into<SharedString>,
+    options: Vec<SharedString>,
+    selected: Option<usize>,
+    disabled: bool,
+    width: f32,
+    placeholder: Option<SharedString>,
+    style: DropdownStyle,
+    on_select: Handler<usize>,
+) -> AnyElement {
     let id: SharedString = id.into();
     let theme = &k.theme;
     let open = k.menus.is_open(&id);
     let label = selected
         .and_then(|index| options.get(index).cloned())
-        .or(placeholder.clone())
+        .or(placeholder)
         .unwrap_or_default();
     let label_color = if disabled {
         theme.text_disabled
@@ -1827,8 +2041,12 @@ pub(crate) fn dropdown_with_placeholder(
         .then(|| k.menus.leaving(&id))
         .flatten();
     let caret = match k.caret {
-        Some(caret) => icon(caret, 14.0, theme.text_secondary),
-        None => icon("caret-down-bold", 10.0, theme.text_secondary),
+        Some(caret) => icon(caret, style.custom_caret_size, theme.text_secondary),
+        None => icon(
+            "caret-down-bold",
+            style.default_caret_size,
+            theme.text_secondary,
+        ),
     };
     let turn = |progress: f32| Transformation::rotate(radians(std::f32::consts::PI * progress));
     // Half a turn while the list is open, glided in step with its fade.
@@ -1852,10 +2070,10 @@ pub(crate) fn dropdown_with_placeholder(
         .flex()
         .items_center()
         .justify_between()
-        .gap(px(8.0))
-        .h(px(CONTROL_HEIGHT))
-        .px(px(12.0))
-        .rounded(px(CONTROL_RADIUS))
+        .gap(px(style.gap))
+        .h(px(style.height))
+        .px(px(style.padding_x))
+        .rounded(px(style.radius))
         .bg(if disabled {
             theme.control_disabled.alpha(0.3)
         } else if open {
@@ -1863,7 +2081,8 @@ pub(crate) fn dropdown_with_placeholder(
         } else {
             theme.control
         })
-        .text_size(px(13.0))
+        .text_size(px(style.text_size))
+        .font_weight(style.font_weight)
         .text_color(label_color)
         .child(div().flex_1().min_w_0().truncate().child(label))
         .child(caret);
@@ -1879,30 +2098,27 @@ pub(crate) fn dropdown_with_placeholder(
             .on_click(move |_, window, _| menus.toggle(toggle_id.clone(), window));
     }
     let items = options.into_iter().map(MenuItem::new).collect::<Vec<_>>();
-    // Measure the button every frame; the list opens at its painted width.
-    let widths = Rc::clone(&k.menus.widths);
+    // Measure the button every frame; the list opens at its painted bounds.
+    let anchors = Rc::clone(&k.menus.anchors);
     let measured_id = id.clone();
     let measure = canvas(
         |_, _, _| {},
         move |bounds, (), _, _| {
-            widths
-                .borrow_mut()
-                .insert(measured_id.clone(), f32::from(bounds.size.width));
+            anchors.borrow_mut().insert(measured_id.clone(), bounds);
         },
     )
     .absolute()
     .top_0()
     .left_0()
     .size_full();
-    let list_width = k
+    let button_width = k
         .menus
-        .widths
+        .anchors
         .borrow()
         .get(&id)
-        .copied()
-        .unwrap_or(width)
-        .max(width)
-        .max(160.0);
+        .map(|bounds| f32::from(bounds.size.width))
+        .unwrap_or(width);
+    let list_width = button_width.max(width).max(style.min_menu_width);
     let mut wrapper = div().relative().flex_none().child(button).child(measure);
     // The wrapper is what gets measured, so a fixed-width dropdown must not
     // stretch with its parent (e.g. a column `field`) or its list would too.
@@ -1912,8 +2128,18 @@ pub(crate) fn dropdown_with_placeholder(
         wrapper = wrapper.w_full().flex_1();
     }
     if (open && !disabled) || leaving.is_some() {
-        wrapper = wrapper.child(menu_panel(
-            k, &id, items, selected, list_width, on_select, leaving,
+        wrapper = wrapper.child(menu_panel_with(
+            k,
+            &id,
+            items,
+            selected,
+            list_width,
+            on_select,
+            leaving,
+            MenuExtras {
+                align_right: style.align_right,
+                ..MenuExtras::default()
+            },
         ));
     }
     wrapper.into_any_element()
@@ -2100,6 +2326,7 @@ impl SearchDropdown {
                     exact_width: true,
                     on_hover: Some(on_hover),
                     anchor: Some(anchor),
+                    align_right: false,
                 },
             ));
         }
@@ -2307,6 +2534,7 @@ pub(crate) fn slider(
                     offset: point(px(0.0), px(1.0)),
                     blur_radius: px(2.0),
                     spread_radius: px(0.0),
+                    inset: false,
                 }])
                 .flex()
                 .items_center()
@@ -2546,7 +2774,7 @@ pub(crate) fn dialog_sized(
                 .flex_col()
                 .gap(px(14.0))
                 .p(px(24.0))
-                .flex_shrink()
+                .flex_shrink_1()
                 .min_h_0()
                 .map(|el| match height {
                     Some(_) => el.flex_1().overflow_hidden(),
@@ -2713,7 +2941,7 @@ pub(crate) fn tooltip_host(
 /// Thin overlay scrollbar for a [`gpui::ScrollHandle`] container.
 pub(crate) fn scrollbar(k: &Kit, handle: &gpui::ScrollHandle) -> Option<AnyElement> {
     let bounds = handle.bounds();
-    let max = f32::from(handle.max_offset().height);
+    let max = f32::from(handle.max_offset().y);
     let view = f32::from(bounds.size.height);
     if max <= 0.5 || view <= 0.0 {
         return None;
@@ -3415,6 +3643,7 @@ fn picker_thumb(size: f32, fill: Hsla) -> gpui::Div {
             offset: point(px(0.0), px(1.0)),
             blur_radius: px(3.0),
             spread_radius: px(0.0),
+            inset: false,
         }])
 }
 

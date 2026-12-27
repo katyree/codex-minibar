@@ -2,6 +2,8 @@ use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::providers::instances::ProviderId;
+use crate::providers::registry::ProviderKind;
+use crate::settings::ActivationPool;
 use crate::usage::UsageStatistics;
 
 /// Windows longer than this are treated as weekly (or similar), not the 5h session.
@@ -225,6 +227,16 @@ impl PaceTip {
 }
 
 impl LimitWindow {
+    pub(crate) fn blocks_session(&self, kind: ProviderKind) -> bool {
+        // Antigravity can still report a fresh session near weekly exhaustion.
+        let floor = if kind == ProviderKind::Antigravity {
+            2
+        } else {
+            0
+        };
+        self.remaining_percent().is_some_and(|left| left <= floor)
+    }
+
     pub fn remaining_percent(&self) -> Option<u8> {
         self.used_percent
             .map(|used| 100u8.saturating_sub(used.min(100)))
@@ -300,6 +312,11 @@ impl LimitWindow {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct RateLimits {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub quota_history: Vec<super::history::Series>,
+    /// Stable Codex account, independent of the optional display name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quota_account: Option<String>,
     pub primary: LimitWindow,
     pub secondary: LimitWindow,
     /// Absolute amounts corresponding to the primary quota window, if known.
@@ -309,11 +326,16 @@ pub struct RateLimits {
     #[serde(default)]
     pub secondary_usage_amount: Option<UsageAmount>,
     pub sampled_at: DateTime<Utc>,
-    /// Provider-derived marker for a possible Codex synthetic 5h response.
-    /// The scheduler confirms it across neighboring reset timestamps; other
-    /// providers leave this false.
+    /// Provider-derived marker for a possible synthetic 5h unactivated placeholder
+    /// (such as Codex's or Antigravity's sliding `now + 5h` reset). The scheduler
+    /// confirms it across neighboring reset timestamps; other providers leave
+    /// this false.
     #[serde(default)]
     pub primary_window_is_unactivated: bool,
+    /// Same sliding 5h placeholder marker for a secondary 5-hour pool
+    /// (Antigravity's Claude + GPT `3p-5h` bucket in `secondary`).
+    #[serde(default)]
+    pub secondary_window_is_unactivated: bool,
     /// Human-readable account identity supplied by the provider, when available.
     pub account_name: Option<String>,
     /// When the login itself stops renewing and needs a new sign-in.
@@ -363,6 +385,14 @@ pub struct ProviderLimits {
 }
 
 impl ProviderLimits {
+    /// Apply availability only to display copies, never the stored usage history.
+    pub(crate) fn for_display(mut self) -> Self {
+        for (provider, limits) in &mut self.values {
+            limits.apply_session_availability(provider.kind());
+        }
+        self
+    }
+
     pub fn get(&self, provider: ProviderId) -> &RateLimits {
         static EMPTY: std::sync::OnceLock<RateLimits> = std::sync::OnceLock::new();
         self.values
@@ -386,6 +416,12 @@ impl ProviderLimits {
         Self {
             values: entries.into_iter().collect(),
         }
+    }
+
+    pub(crate) fn iter_mut(&mut self) -> impl Iterator<Item = (ProviderId, &mut RateLimits)> {
+        self.values
+            .iter_mut()
+            .map(|(provider, limits)| (*provider, limits))
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (ProviderId, &RateLimits)> {
@@ -413,6 +449,7 @@ impl RateLimits {
             self.secondary = std::mem::take(&mut self.primary);
             self.secondary_usage_amount = self.primary_usage_amount.take();
             self.primary_window_is_unactivated = false;
+            self.secondary_window_is_unactivated = false;
         }
         self
     }
@@ -424,6 +461,74 @@ impl RateLimits {
     /// True when the weekly window reports no remaining usage.
     pub fn weekly_exhausted(&self) -> bool {
         self.secondary.remaining_percent() == Some(0)
+    }
+
+    pub fn additional_window(&self, id: &str) -> Option<&LimitWindow> {
+        self.additional_limits
+            .iter()
+            .find(|limit| limit.id == id)
+            .map(|limit| &limit.window)
+    }
+
+    pub fn activation_window(&self, pool: ActivationPool) -> &LimitWindow {
+        match pool {
+            ActivationPool::Primary => &self.primary,
+            ActivationPool::Secondary => &self.secondary,
+        }
+    }
+
+    pub fn activation_window_is_unactivated(&self, pool: ActivationPool) -> bool {
+        match pool {
+            ActivationPool::Primary => self.primary_window_is_unactivated,
+            ActivationPool::Secondary => self.secondary_window_is_unactivated,
+        }
+    }
+
+    pub(crate) fn antigravity_session_available(&self, pool: ActivationPool) -> bool {
+        let session = self.activation_window(pool);
+        session
+            .resets_at
+            .is_some_and(|reset| reset > self.sampled_at)
+            && session.duration_minutes == Some(FIVE_HOUR_WINDOW_MINUTES)
+            && session.remaining_percent() != Some(0)
+            && !self.weekly_exhausted_for(ProviderKind::Antigravity, pool)
+    }
+
+    pub(crate) fn apply_session_availability(&mut self, kind: ProviderKind) {
+        if kind != ProviderKind::Antigravity {
+            return;
+        }
+        for pool in [ActivationPool::Primary, ActivationPool::Secondary] {
+            let Some(weekly) = crate::providers::registry::limit_group_for_pool(kind, pool)
+                .and_then(|group| group.weekly)
+                .and_then(|source| source.window(self))
+                .filter(|window| window.blocks_session(kind))
+            else {
+                continue;
+            };
+            let reset = crate::quota::groups::exhausted_session_reset(
+                Some(self.activation_window(pool)),
+                weekly,
+            );
+            let session = match pool {
+                ActivationPool::Primary => &mut self.primary,
+                ActivationPool::Secondary => &mut self.secondary,
+            };
+            session.used_percent = Some(100);
+            session.resets_at = reset;
+            session.duration_minutes = Some(300);
+        }
+    }
+
+    /// True when the weekly quota blocks the session for this pool.
+    pub fn weekly_exhausted_for(&self, kind: ProviderKind, pool: ActivationPool) -> bool {
+        if let Some(group) = crate::providers::registry::limit_group_for_pool(kind, pool) {
+            return group
+                .weekly
+                .and_then(|source| source.window(self))
+                .is_some_and(|window| window.blocks_session(kind));
+        }
+        pool == ActivationPool::Primary && self.weekly_exhausted()
     }
 
     /// Codex Plus Luna Reserve window, when the provider reported one.

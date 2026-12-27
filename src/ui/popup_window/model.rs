@@ -109,11 +109,14 @@ pub(crate) struct HeadingCard {
     pub(crate) closed_incident: Option<crate::providers::status::IncidentImpact>,
 }
 
-/// Model family behind a [`Card::LimitGroup`], used to pick its header marks.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum LimitGroupKind {
-    Gemini,
-    ClaudeAndGpt,
+pub(crate) use crate::providers::registry::LimitGroupKind;
+
+#[derive(Clone, Debug)]
+pub(crate) struct QuotaHistorySeries<'a> {
+    pub(crate) id: &'a str,
+    pub(crate) label: String,
+    pub(crate) short_label: String,
+    pub(crate) series: &'a crate::quota::history::Series,
 }
 
 #[derive(Clone, Debug)]
@@ -121,6 +124,7 @@ pub(crate) enum Card<'a> {
     Heading(HeadingCard),
     Limit {
         key: String,
+        brick_id: String,
         title: String,
         window: &'a LimitWindow,
         usage_amount: Option<&'a UsageAmount>,
@@ -130,6 +134,7 @@ pub(crate) enum Card<'a> {
     },
     Spending {
         key: String,
+        brick_id: Option<String>,
         title: String,
         masked_key: Option<&'a str>,
         spending: &'a SpendingSummary,
@@ -179,6 +184,7 @@ pub(crate) enum Card<'a> {
     /// grant such as Cursor's.
     CloudCredits {
         key: String,
+        brick_id: String,
         title: &'static str,
         window: std::borrow::Cow<'a, LimitWindow>,
         credits: Option<&'a crate::quota::limits::CloudSessionCredits>,
@@ -187,6 +193,11 @@ pub(crate) enum Card<'a> {
         provider: ProviderId,
         limits: &'a RateLimits,
         expansion_key: String,
+    },
+    QuotaHistory {
+        provider: ProviderId,
+        title: String,
+        series: Vec<QuotaHistorySeries<'a>>,
     },
     UsageStatistics {
         provider: ProviderId,
@@ -224,6 +235,30 @@ impl Card<'_> {
                 cards.iter().any(Self::has_limits)
             }
             _ => false,
+        }
+    }
+
+    /// Brick id this card corresponds to for Home editing, if individually removable.
+    pub(crate) fn home_brick_id(&self, provider: ProviderId) -> Option<String> {
+        let kind = provider.kind();
+        match self {
+            Self::Limit { brick_id, .. } | Self::CloudCredits { brick_id, .. } => {
+                Some(brick_id.clone())
+            }
+            Self::Spending { brick_id, .. } => brick_id.clone(),
+            Self::OpenCodeGoKeys { .. } => Some(crate::providers::registry::keys_brick_id(kind)),
+            Self::BankedResets { .. } => Some(resets_brick_id(kind)),
+            Self::QuotaHistory { .. } => Some(crate::providers::registry::history_brick_id(kind)),
+            Self::UsageStatistics { .. } | Self::UsageLoading => Some(usage_brick_id(kind)),
+            Self::Credits { .. } => Some(credits_brick_id(kind)),
+            Self::Heading(_)
+            | Self::ProviderIncidents(_)
+            | Self::AnnouncedReset(_)
+            | Self::AccountHeading { .. }
+            | Self::OpenRouterKeys { .. }
+            | Self::OpenCodeGoKeyHeading { .. }
+            | Self::LimitGroup { .. }
+            | Self::Group { .. } => None,
         }
     }
 
@@ -403,6 +438,7 @@ pub(crate) fn provider_cards<'a>(
                         let expired = api_key.is_expired(options.now);
                         strip.push(Card::Spending {
                             key: format!("{}-api-{}", account.id, api_key.id),
+                            brick_id: Some(spending_brick_id(kind)),
                             title: title.to_uppercase(),
                             masked_key: api_key.masked_key.as_deref(),
                             spending: &api_key.spending,
@@ -418,7 +454,11 @@ pub(crate) fn provider_cards<'a>(
                     cards.push(Card::Group { cards: strip });
                 }
             } else if spending_visible && let Some(spending) = limits.spending.as_ref() {
-                cards.push(spending_card(card_key(provider, "spending"), spending));
+                cards.push(spending_card(
+                    card_key(provider, "spending"),
+                    Some(spending_brick_id(kind)),
+                    spending,
+                ));
             }
         }
         return cards;
@@ -451,7 +491,10 @@ pub(crate) fn provider_cards<'a>(
         ) {
             continue;
         }
-        if !section_brick_id(kind, section).is_some_and(|brick| visible(&brick)) {
+        let Some(brick_id) = section_brick_id(kind, section) else {
+            continue;
+        };
+        if !visible(&brick_id) {
             continue;
         }
         let (title, window, usage_amount, disabled) = match section {
@@ -484,6 +527,7 @@ pub(crate) fn provider_cards<'a>(
         fable_merged |= overlay.is_some();
         cards.push(Card::Limit {
             key: card_key(provider, section.key()),
+            brick_id,
             title: title.to_uppercase(),
             window,
             usage_amount,
@@ -498,7 +542,8 @@ pub(crate) fn provider_cards<'a>(
         .iter()
         .filter(|_| !key_rows_only && !key_lanes)
     {
-        if !visible(&additional_limit_brick_id(kind, &limit.id))
+        let brick_id = additional_limit_brick_id(kind, &limit.id);
+        if !visible(&brick_id)
             || (fable_merged && fable.is_some_and(|fable| std::ptr::eq(fable, limit)))
         {
             continue;
@@ -508,6 +553,7 @@ pub(crate) fn provider_cards<'a>(
         {
             cards.push(Card::CloudCredits {
                 key: card_key(provider, &format!("additional-{}", limit.id)),
+                brick_id,
                 title: crate::i18n::tr("cloud-session-credits"),
                 window: std::borrow::Cow::Borrowed(&limit.window),
                 credits: limits.cloud_session_credits.as_ref(),
@@ -516,6 +562,7 @@ pub(crate) fn provider_cards<'a>(
         }
         cards.push(Card::Limit {
             key: card_key(provider, &format!("additional-{}", limit.id)),
+            brick_id,
             title: crate::providers::registry::additional_label(limit).to_uppercase(),
             window: &limit.window,
             usage_amount: None,
@@ -523,9 +570,7 @@ pub(crate) fn provider_cards<'a>(
             overlay: None,
         });
     }
-    if kind == ProviderKind::Antigravity {
-        group_antigravity_limits(provider, limits, &mut cards, limits_start);
-    }
+    group_provider_limits(provider, limits, &mut cards, limits_start);
     // With the key list off, every key keeps its ordinary lanes under its own
     // name instead of one aggregate set for the whole instance.
     if key_lanes {
@@ -561,6 +606,7 @@ pub(crate) fn provider_cards<'a>(
                 };
                 cards.push(Card::Limit {
                     key: card_key(provider, &format!("key-{}-{}", key.id, metric.id)),
+                    brick_id: metric.id.to_owned(),
                     title: metric.localized_label().to_uppercase(),
                     window,
                     usage_amount: None,
@@ -575,7 +621,11 @@ pub(crate) fn provider_cards<'a>(
     if kind == ProviderKind::Claude
         && let Some(spending) = limits.spending.as_ref()
     {
-        cards.push(spending_card(card_key(provider, "spending"), spending));
+        cards.push(spending_card(
+            card_key(provider, "spending"),
+            None,
+            spending,
+        ));
     }
     if kind == ProviderKind::Codex {
         cards.extend(
@@ -598,6 +648,22 @@ pub(crate) fn provider_cards<'a>(
             ),
         });
     }
+    if crate::quota::history::supported(kind)
+        // Home is opt-in even when only one provider is enabled and
+        // the popup normally merges both surfaces.
+        && options.popup_visibility.is_visible_for_instance(
+            provider.id(), &crate::providers::registry::history_brick_id(kind), options.surface, true,
+        )
+    {
+        let entries = quota_history_series(kind, limits);
+        if !entries.is_empty() {
+            cards.push(Card::QuotaHistory {
+                provider,
+                title: crate::i18n::tr("quota-history").to_owned(),
+                series: entries,
+            });
+        }
+    }
     if has_usage_statistics {
         cards.push(Card::UsageStatistics {
             provider,
@@ -612,6 +678,7 @@ pub(crate) fn provider_cards<'a>(
         match limits.cloud_session_credits.as_ref() {
             Some(credits) if kind != ProviderKind::Claude => cards.push(Card::CloudCredits {
                 key: card_key(provider, "credits"),
+                brick_id: credits_brick_id(kind),
                 title: crate::i18n::tr("credits-338f52"),
                 window: std::borrow::Cow::Owned(LimitWindow {
                     used_percent: Some(credits.used_percent()),
@@ -632,43 +699,61 @@ pub(crate) fn provider_cards<'a>(
     cards
 }
 
-/// Antigravity reports a 5h session and a weekly window for each model
-/// family. Regroup the limit cards built from `start` under a small family
-/// heading so every card keeps a short cadence title. Card keys stay the
-/// same, so progress animations survive the regrouping.
-fn group_antigravity_limits<'a>(
+fn key_matches_source(
+    provider: ProviderId,
+    key: &str,
+    source: crate::providers::registry::MetricSource,
+) -> bool {
+    use crate::providers::registry::MetricSource;
+    match source {
+        MetricSource::Primary => key == card_key(provider, PopupSection::FiveHour.key()),
+        MetricSource::Secondary => {
+            key == card_key(provider, PopupSection::Weekly.key())
+                || key == card_key(provider, PopupSection::Monthly.key())
+        }
+        MetricSource::Additional(id) => key == card_key(provider, &format!("additional-{id}")),
+    }
+}
+
+/// Providers whose quota lanes belong to distinct model families (such as
+/// Antigravity's Gemini and Claude + GPT pools) regroup the limit cards built
+/// from `start` under family headings so every card keeps a short cadence title.
+/// Card keys stay the same, so progress animations survive the regrouping.
+fn group_provider_limits<'a>(
     provider: ProviderId,
     limits: &RateLimits,
     cards: &mut Vec<Card<'a>>,
     start: usize,
 ) {
-    use crate::providers::registry::{
-        ANTIGRAVITY_GEMINI_WEEKLY_LIMIT_ID, ANTIGRAVITY_THIRD_PARTY_WEEKLY_LIMIT_ID,
-    };
+    let groups = crate::providers::registry::limit_groups(provider.kind());
+    if !groups.iter().any(|group| group.family.is_some()) {
+        return;
+    }
     const SESSION: usize = 0;
     const WEEKLY: usize = 1;
     let slot_of = |key: &str| {
-        let additional = |id: &str| card_key(provider, &format!("additional-{id}"));
-        if key == card_key(provider, PopupSection::FiveHour.key()) {
-            Some((0, SESSION))
-        } else if key == additional(ANTIGRAVITY_GEMINI_WEEKLY_LIMIT_ID) {
-            Some((0, WEEKLY))
-        } else if key == card_key(provider, PopupSection::Weekly.key())
-            || key == card_key(provider, PopupSection::Monthly.key())
-        {
-            // The secondary window is the Claude + GPT 5h session.
-            Some((1, SESSION))
-        } else if key == additional(ANTIGRAVITY_THIRD_PARTY_WEEKLY_LIMIT_ID) {
-            Some((1, WEEKLY))
-        } else {
-            None
-        }
+        groups.iter().enumerate().find_map(|(index, group)| {
+            group.family?;
+            if group
+                .session
+                .is_some_and(|source| key_matches_source(provider, key, source))
+            {
+                Some((index, SESSION))
+            } else if group
+                .weekly
+                .is_some_and(|source| key_matches_source(provider, key, source))
+            {
+                Some((index, WEEKLY))
+            } else {
+                None
+            }
+        })
     };
     let titles = [
         crate::i18n::tr("msg-5h-session").to_uppercase(),
         crate::i18n::tr("weekly").to_uppercase(),
     ];
-    let mut groups: [[Option<Card<'a>>; 2]; 2] = Default::default();
+    let mut grouped: Vec<[Option<Card<'a>>; 2]> = vec![Default::default(); groups.len()];
     let mut rest = Vec::new();
     for card in cards.drain(start..) {
         let slot = match &card {
@@ -679,16 +764,18 @@ fn group_antigravity_limits<'a>(
             (
                 Card::Limit {
                     key,
+                    brick_id,
                     window,
                     usage_amount,
                     disabled,
                     overlay,
                     ..
                 },
-                Some((family, cadence)),
+                Some((family_index, cadence)),
             ) => {
-                groups[family][cadence] = Some(Card::Limit {
+                grouped[family_index][cadence] = Some(Card::Limit {
                     key,
+                    brick_id,
                     title: titles[cadence].clone(),
                     window,
                     usage_amount,
@@ -699,36 +786,27 @@ fn group_antigravity_limits<'a>(
             (other, _) => rest.push(other),
         }
     }
-    let families = [
-        (
-            LimitGroupKind::Gemini,
-            limits.limit_name.as_deref().unwrap_or("Gemini"),
-        ),
-        (
-            LimitGroupKind::ClaudeAndGpt,
-            limits
-                .secondary_limit_name
-                .as_deref()
-                .unwrap_or("Claude + GPT"),
-        ),
-    ];
-    for ((kind, name), group) in families.into_iter().zip(groups) {
+    for (descriptor, group) in groups.iter().zip(grouped) {
+        let Some(kind) = descriptor.family else {
+            continue;
+        };
         let group_cards = group.into_iter().flatten().collect::<Vec<_>>();
         if group_cards.is_empty() {
             continue;
         }
         cards.push(Card::LimitGroup {
             kind,
-            title: name.to_owned(),
+            title: descriptor.title(limits).unwrap_or_default().to_owned(),
             cards: group_cards,
         });
     }
     cards.extend(rest);
 }
 
-fn spending_card(key: String, spending: &SpendingSummary) -> Card<'_> {
+fn spending_card(key: String, brick_id: Option<String>, spending: &SpendingSummary) -> Card<'_> {
     Card::Spending {
         key,
+        brick_id,
         title: "SPENDING".into(),
         masked_key: None,
         spending,
@@ -943,6 +1021,157 @@ pub(crate) fn interval_tick_count(window: &LimitWindow) -> u32 {
     }
 }
 
+pub(crate) fn quota_history_series<'a>(
+    kind: ProviderKind,
+    limits: &'a RateLimits,
+) -> Vec<QuotaHistorySeries<'a>> {
+    use crate::providers::registry::{
+        ANTIGRAVITY_GEMINI_WEEKLY_LIMIT_ID, ANTIGRAVITY_THIRD_PARTY_WEEKLY_LIMIT_ID,
+        COMMAND_CODE_MONTHLY_LIMIT_ID,
+    };
+    use crate::quota::history::{
+        ADDITIONAL_SERIES_PREFIX, ANTIGRAVITY_GEMINI_SESSION_SERIES_ID,
+        ANTIGRAVITY_THIRD_PARTY_SESSION_SERIES_ID, SESSION_SERIES_ID, Series, WEEKLY_SERIES_ID,
+        additional_series_id, is_trackable_additional, opencode_go_key_monthly_id,
+        opencode_go_key_session_id,
+    };
+
+    let find = |id: &str| {
+        limits
+            .quota_history
+            .iter()
+            .find(|series| series.id == id && !series.cycles.is_empty())
+    };
+    let mut entries = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let mut push_named = |series: &'a Series, label: String, short_label: String| {
+        if seen.insert(series.id.as_str()) {
+            entries.push(QuotaHistorySeries {
+                id: series.id.as_str(),
+                label,
+                short_label,
+                series,
+            });
+        }
+    };
+
+    match kind {
+        ProviderKind::Antigravity => {
+            for (id, key) in [
+                (ANTIGRAVITY_GEMINI_SESSION_SERIES_ID, "gemini-5h"),
+                (ANTIGRAVITY_GEMINI_WEEKLY_LIMIT_ID, "gemini-weekly"),
+                (ANTIGRAVITY_THIRD_PARTY_SESSION_SERIES_ID, "claude-gpt-5h"),
+                (ANTIGRAVITY_THIRD_PARTY_WEEKLY_LIMIT_ID, "claude-gpt-weekly"),
+            ] {
+                if let Some(series) = find(id) {
+                    let label = crate::i18n::tr(key).to_owned();
+                    push_named(series, label.clone(), label);
+                }
+            }
+        }
+        ProviderKind::OpenCodeGo if !limits.opencode_go_keys.is_empty() => {
+            let multi = limits.opencode_go_keys.len() > 1;
+            for (index, key) in limits.opencode_go_keys.iter().enumerate() {
+                let key_name = key.local_name.clone().unwrap_or_else(|| {
+                    crate::i18n::format("key-39df89", &[("v0", (index + 1).to_string())])
+                });
+                let session_id = opencode_go_key_session_id(&key.id);
+                let monthly_id = opencode_go_key_monthly_id(&key.id);
+                for (series_id, long_key, short_key) in [
+                    (session_id.as_str(), "msg-5h-session", "short-5h"),
+                    (key.id.as_str(), "weekly", "short-7d"),
+                    (monthly_id.as_str(), "monthly", "monthly"),
+                ] {
+                    if let Some(series) = find(series_id) {
+                        let long = crate::i18n::tr(long_key);
+                        let short = crate::i18n::tr(short_key);
+                        let (label, short_label) = if multi {
+                            (
+                                format!("{key_name} · {long}"),
+                                format!("{key_name} · {short}"),
+                            )
+                        } else {
+                            (long.to_owned(), short.to_owned())
+                        };
+                        push_named(series, label, short_label);
+                    }
+                }
+            }
+        }
+        _ => {
+            if let Some(series) = find(SESSION_SERIES_ID) {
+                push_named(
+                    series,
+                    crate::i18n::tr("msg-5h-session").to_owned(),
+                    crate::i18n::tr("short-5h").to_owned(),
+                );
+            }
+            if let Some(series) = find(WEEKLY_SERIES_ID) {
+                push_named(
+                    series,
+                    crate::i18n::tr("weekly").to_owned(),
+                    crate::i18n::tr("short-7d").to_owned(),
+                );
+            }
+        }
+    }
+
+    let resolve_additional_label = |limit_id: &str, series: &Series| -> String {
+        if let Some(limit) = limits
+            .additional_limits
+            .iter()
+            .find(|limit| limit.id == limit_id)
+        {
+            return crate::providers::registry::additional_label(limit);
+        }
+        if kind == ProviderKind::Codex
+            && limit_id.eq_ignore_ascii_case(crate::quota::limits::GPT_RESERVE_LIMIT_ID)
+        {
+            return crate::i18n::tr("luna-reserve").to_owned();
+        }
+        if limit_id == COMMAND_CODE_MONTHLY_LIMIT_ID {
+            return crate::i18n::tr("monthly").to_owned();
+        }
+        series
+            .title
+            .clone()
+            .filter(|title| !title.trim().is_empty())
+            .unwrap_or_else(|| limit_id.replace(['-', '_'], " "))
+    };
+
+    for limit in &limits.additional_limits {
+        if kind == ProviderKind::Antigravity
+            && (limit.id == ANTIGRAVITY_GEMINI_WEEKLY_LIMIT_ID
+                || limit.id == ANTIGRAVITY_THIRD_PARTY_WEEKLY_LIMIT_ID)
+        {
+            continue;
+        }
+        if !is_trackable_additional(kind, &limit.id) {
+            continue;
+        }
+        let series_id = additional_series_id(&limit.id);
+        if let Some(series) = find(&series_id) {
+            let label = resolve_additional_label(&limit.id, series);
+            push_named(series, label.clone(), label);
+        }
+    }
+    for series in &limits.quota_history {
+        if series.cycles.is_empty() {
+            continue;
+        }
+        let Some(limit_id) = series.id.strip_prefix(ADDITIONAL_SERIES_PREFIX) else {
+            continue;
+        };
+        if !is_trackable_additional(kind, limit_id) {
+            continue;
+        }
+        let label = resolve_additional_label(limit_id, series);
+        push_named(series, label.clone(), label);
+    }
+
+    entries
+}
+
 pub(crate) fn latest_sampled_at(limits: &ProviderLimits) -> DateTime<Utc> {
     limits
         .iter()
@@ -967,6 +1196,17 @@ fn push_limits_layout_key(
     } else {
         '-'
     });
+    match snapshot
+        .quota_history
+        .iter()
+        .filter(|series| !series.cycles.is_empty())
+        .count()
+    {
+        0 => key.push('-'),
+        1 => key.push('q'),
+        2 => key.push('Q'),
+        _ => key.push('M'),
+    }
     key.push(if snapshot.usage.has_data() { 'u' } else { '-' });
     key.push(if snapshot.is_free_plan() { 'f' } else { 'p' });
     let windows: Vec<&LimitWindow> = if snapshot.is_free_plan() {
@@ -1031,8 +1271,14 @@ pub(crate) fn provider_tabs(ui: &UiState) -> Vec<PopupView> {
 }
 
 /// Provider tabs are shown only when there is more than one to choose from.
+pub(crate) fn show_provider_tabs_for_settings(settings: &Settings) -> bool {
+    let tabs = provider_tab_views(&settings.instances, settings.popup_tab_mode);
+    tabs.len() > 1 || matches!(tabs.first(), Some(PopupView::Accounts(_)))
+}
+
+/// Provider tabs are shown only when there is more than one to choose from.
 pub(crate) fn show_provider_tabs(ui: &UiState) -> bool {
-    provider_tabs(ui).len() > 1
+    show_provider_tabs_for_settings(&ui.settings)
 }
 
 /// The instance a grouped switcher shows: the persisted choice while it is
@@ -1052,7 +1298,9 @@ pub(crate) fn tab_for_provider(ui: &UiState, provider: ProviderId) -> Option<Pop
     if tabs.contains(&PopupView::Provider(provider)) {
         return Some(PopupView::Provider(provider));
     }
-    tabs.into_iter().find(|tab| tab.shows(provider))
+    tabs.into_iter().find(|tab| {
+        super::navigation::tab_members(&ui.settings.instances, *tab).contains(&provider)
+    })
 }
 
 /// Instances counted in the Usage tab and combined total spend.
@@ -1084,6 +1332,12 @@ pub(crate) fn home_widget_label(ui: &UiState, widget: &HomeWidgetId) -> String {
     if widget.is_total_spend() {
         return crate::i18n::tr("home-usage-title").into();
     }
+    if let Some((driver, group_name)) = widget.parse_group() {
+        return match group_name {
+            Some(name) => format!("{} · {name}", driver.display_name()),
+            None => driver.display_name().to_owned(),
+        };
+    }
     ui.settings
         .instances
         .iter()
@@ -1092,39 +1346,58 @@ pub(crate) fn home_widget_label(ui: &UiState, widget: &HomeWidgetId) -> String {
         .unwrap_or_else(|| widget.id().to_owned())
 }
 
-fn widget_driver(ui: &UiState, widget: &HomeWidgetId) -> Option<ProviderKind> {
-    ui.settings
+fn widget_driver(settings: &Settings, widget: &HomeWidgetId) -> Option<ProviderKind> {
+    if let Some((driver, _)) = widget.parse_group() {
+        return Some(driver);
+    }
+    settings
         .instances
         .iter()
         .find(|instance| instance.id == widget.id())
         .map(|instance| instance.driver)
 }
 
+/// Whether `instance` currently belongs to a group with 2+ enabled accounts.
+pub(crate) fn in_multi_account_group(
+    instances: &[ProviderInstance],
+    instance: &ProviderInstance,
+) -> bool {
+    !instance.is_standalone()
+        && instances
+            .iter()
+            .filter(|other| other.enabled && instance.same_group(other))
+            .count()
+            >= 2
+}
+
 /// Every Home block in its saved position, including hidden ones so they
 /// keep their slot. New instances join after their driver's last block.
-pub(crate) fn home_widget_order(ui: &UiState) -> Vec<HomeWidgetId> {
+pub(crate) fn home_widget_order_for_settings(settings: &Settings) -> Vec<HomeWidgetId> {
     let mut available = vec![HomeWidgetId::total_spend()];
-    available.extend(
-        ui.settings
-            .instances
-            .iter()
-            .map(|instance| HomeWidgetId::provider(instance.provider_id())),
-    );
-    if ui.settings.popup_home_order.is_empty() {
+    for instance in &settings.instances {
+        if instance.enabled && in_multi_account_group(&settings.instances, instance) {
+            let group_widget = HomeWidgetId::group(instance.driver, instance.group_name());
+            if !available.contains(&group_widget) {
+                available.push(group_widget);
+            }
+        }
+        available.push(HomeWidgetId::provider(instance.provider_id()));
+    }
+    if settings.popup_home_order.is_empty() {
         return available;
     }
     let mut order = Vec::new();
-    for widget in &ui.settings.popup_home_order {
+    for widget in &settings.popup_home_order {
         if available.contains(widget) && !order.contains(widget) {
             order.push(widget.clone());
         }
     }
     for widget in available {
         if !order.contains(&widget) {
-            let driver = widget_driver(ui, &widget);
+            let driver = widget_driver(settings, &widget);
             let insert = order
                 .iter()
-                .rposition(|item| driver.is_some() && widget_driver(ui, item) == driver)
+                .rposition(|item| driver.is_some() && widget_driver(settings, item) == driver)
                 .map_or(order.len(), |index| index + 1);
             order.insert(insert, widget);
         }
@@ -1132,44 +1405,113 @@ pub(crate) fn home_widget_order(ui: &UiState) -> Vec<HomeWidgetId> {
     order
 }
 
-/// The instance behind a Home block, when it is shown on Home.
-pub(crate) fn home_widget_provider(ui: &UiState, widget: &HomeWidgetId) -> Option<ProviderId> {
-    let instance = ui
-        .settings
+/// Every Home block in its saved position, including hidden ones so they
+/// keep their slot. New instances join after their driver's last block.
+pub(crate) fn home_widget_order(ui: &UiState) -> Vec<HomeWidgetId> {
+    home_widget_order_for_settings(&ui.settings)
+}
+
+/// The anchor instance of a Home group overview block, when the group has 2+
+/// enabled accounts and its combined overview is enabled on Home.
+pub(crate) fn home_widget_group_anchor_for_settings(
+    settings: &Settings,
+    widget: &HomeWidgetId,
+) -> Option<ProviderId> {
+    let (driver, group_name) = widget.parse_group()?;
+    if !settings.shows_group_on_home(driver, group_name) {
+        return None;
+    }
+    if !settings.popup_visibility.group_visible_on_home(
+        widget.id(),
+        driver,
+        settings.usage_stats_enabled,
+    ) {
+        return None;
+    }
+    let mut members = settings.instances.iter().filter(|instance| {
+        instance.enabled
+            && instance.driver == driver
+            && match group_name {
+                Some(name) => instance.group_name() == Some(name),
+                None => !instance.is_standalone() && instance.group_name().is_none(),
+            }
+    });
+    let first = members.next()?;
+    members.next()?;
+    Some(first.provider_id())
+}
+
+/// The anchor instance of a Home group overview block, when the group has 2+
+/// enabled accounts and its combined overview is enabled on Home.
+pub(crate) fn home_widget_group_anchor(ui: &UiState, widget: &HomeWidgetId) -> Option<ProviderId> {
+    home_widget_group_anchor_for_settings(&ui.settings, widget)
+}
+
+/// The instance behind an individual Home block, when it is shown on Home.
+pub(crate) fn home_widget_provider_for_settings(
+    settings: &Settings,
+    widget: &HomeWidgetId,
+) -> Option<ProviderId> {
+    let instance = settings
         .instances
         .iter()
         .find(|instance| instance.id == widget.id())?;
+    let shown = if in_multi_account_group(&settings.instances, instance) {
+        instance.show_individually_on_home
+    } else {
+        instance.show_on_home
+    };
     (instance.enabled
-        && instance.show_on_home
-        && ui
-            .settings
+        && shown
+        && settings
             .popup_visibility
             .instance_visible_on_home(&instance.id, instance.driver))
     .then(|| instance.provider_id())
 }
 
-pub(crate) fn visible_home_widgets(ui: &UiState, show_spend: bool) -> Vec<HomeWidgetId> {
-    home_widget_order(ui)
+/// The instance behind an individual Home block, when it is shown on Home.
+pub(crate) fn home_widget_provider(ui: &UiState, widget: &HomeWidgetId) -> Option<ProviderId> {
+    home_widget_provider_for_settings(&ui.settings, widget)
+}
+
+pub(crate) fn visible_home_widgets_for_settings(
+    settings: &Settings,
+    show_spend: bool,
+) -> Vec<HomeWidgetId> {
+    home_widget_order_for_settings(settings)
         .into_iter()
         .filter(|widget| {
             if widget.is_total_spend() {
                 show_spend
+            } else if widget.parse_group().is_some() {
+                home_widget_group_anchor_for_settings(settings, widget).is_some()
             } else {
-                home_widget_provider(ui, widget).is_some()
+                home_widget_provider_for_settings(settings, widget).is_some()
             }
         })
         .collect()
 }
 
-pub(crate) fn home_widget_right_column(ui: &UiState, show_spend: bool) -> Vec<HomeWidgetId> {
-    if let Some(right) = &ui.settings.popup_home_right_column {
+pub(crate) fn visible_home_widgets(ui: &UiState, show_spend: bool) -> Vec<HomeWidgetId> {
+    visible_home_widgets_for_settings(&ui.settings, show_spend)
+}
+
+pub(crate) fn home_widget_right_column_for_settings(
+    settings: &Settings,
+    show_spend: bool,
+) -> Vec<HomeWidgetId> {
+    if let Some(right) = &settings.popup_home_right_column {
         return right.clone();
     }
-    visible_home_widgets(ui, show_spend)
+    visible_home_widgets_for_settings(settings, show_spend)
         .into_iter()
         .skip(1)
         .step_by(2)
         .collect()
+}
+
+pub(crate) fn home_widget_right_column(ui: &UiState, show_spend: bool) -> Vec<HomeWidgetId> {
+    home_widget_right_column_for_settings(&ui.settings, show_spend)
 }
 
 pub(crate) fn home_widget_drop_layout(

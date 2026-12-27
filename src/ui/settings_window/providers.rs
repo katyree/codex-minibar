@@ -122,11 +122,11 @@ fn bump_credentials(provider: ProviderId) -> anyhow::Result<()> {
 
 fn persist_muse_session(provider: ProviderId, cookie: Option<&str>) -> anyhow::Result<()> {
     anyhow::ensure!(
-        provider.kind() == ProviderKind::Muse,
+        provider.kind() == ProviderKind::MuseAi,
         "This provider is not Muse."
     );
     crate::platform::secrets::apply_with_rollback(&[(
-        crate::providers::muse::secret_name(provider.id()),
+        crate::providers::muse_ai::secret_name(provider.id()),
         cookie.map(str::to_owned),
     )])?
     .commit_with(|| bump_credentials(provider))

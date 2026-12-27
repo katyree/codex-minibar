@@ -2,23 +2,33 @@ pub mod antigravity;
 pub mod claude;
 pub mod codex;
 pub mod commandcode;
+pub mod copilot;
 pub mod cursor;
+pub mod deepseek;
 pub(crate) mod drivers;
 pub mod fake;
 pub mod freebuff;
 pub mod grok;
+pub mod groq;
+pub(crate) mod http;
 pub mod instances;
 pub mod junie;
+pub mod keys;
+pub mod kimi;
 pub mod kiro;
 pub mod muse;
+pub mod muse_ai;
 pub mod opencode;
 pub mod openrouter;
 pub mod registry;
 pub mod scheduler;
 pub mod status;
 pub(crate) mod support;
+pub mod t3_sync;
 pub mod workbuddy;
 pub mod worker;
+pub mod zai;
+pub mod zed;
 
 use std::{collections::HashMap, path::PathBuf, sync::mpsc::Sender, thread, time::Duration};
 
@@ -71,6 +81,7 @@ pub fn start_provider_worker(
     let options = WorkerOptions {
         activation_path: provider_activation_path(provider, activation_path),
         automatic_activation: automatic_activation(provider, settings),
+        automatic_activation_secondary: automatic_activation_secondary(provider, settings),
         schedules: schedules_for(provider, settings),
         pauses: auto_activation_pauses_for(provider, settings),
         history_retention_days: settings.history_retention_days,
@@ -130,6 +141,27 @@ pub fn automatic_activation(provider: ProviderId, settings: &Settings) -> bool {
     settings.instance(provider).is_some_and(|instance| {
         instance.auto_activation && Capabilities::of(instance).auto_activation
     })
+}
+
+/// Whether an instance's worker may auto-start its secondary 5-hour pool
+/// (Antigravity's Claude + GPT pool).
+pub fn automatic_activation_secondary(provider: ProviderId, settings: &Settings) -> bool {
+    settings.instance(provider).is_some_and(|instance| {
+        instance.auto_activation_secondary && Capabilities::of(instance).auto_activation_secondary
+    })
+}
+
+pub fn automatic_activation_for(
+    provider: ProviderId,
+    pool: crate::settings::ActivationPool,
+    settings: &Settings,
+) -> bool {
+    match pool {
+        crate::settings::ActivationPool::Primary => automatic_activation(provider, settings),
+        crate::settings::ActivationPool::Secondary => {
+            automatic_activation_secondary(provider, settings)
+        }
+    }
 }
 
 pub(crate) fn schedules_for(

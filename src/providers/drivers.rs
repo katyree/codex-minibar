@@ -48,8 +48,15 @@ pub(crate) fn driver(kind: ProviderKind) -> &'static Driver {
         ProviderKind::CommandCode => &crate::providers::commandcode::DRIVER,
         ProviderKind::WorkBuddy => &crate::providers::workbuddy::DRIVER,
         ProviderKind::Junie => &crate::providers::junie::DRIVER,
-        ProviderKind::Muse => &crate::providers::muse::DRIVER,
+        ProviderKind::MuseAi => &crate::providers::muse_ai::DRIVER,
         ProviderKind::Freebuff => &crate::providers::freebuff::DRIVER,
+        ProviderKind::Muse => &crate::providers::muse::DRIVER,
+        ProviderKind::Copilot => &crate::providers::copilot::DRIVER,
+        ProviderKind::Zai => &crate::providers::zai::DRIVER,
+        ProviderKind::Kimi => &crate::providers::kimi::DRIVER,
+        ProviderKind::DeepSeek => &crate::providers::deepseek::DRIVER,
+        ProviderKind::Zed => &crate::providers::zed::DRIVER,
+        ProviderKind::Groq => &crate::providers::groq::DRIVER,
     }
 }
 
@@ -103,6 +110,11 @@ pub(crate) struct Sources {
 }
 
 impl Sources {
+    pub(crate) const NONE: Self = Self {
+        app: false,
+        crew: false,
+        cli: false,
+    };
     pub(crate) const APP: Self = Self {
         app: true,
         crew: false,
