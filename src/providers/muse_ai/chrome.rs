@@ -20,7 +20,8 @@ const EXTENSION_ORIGIN: &str = "chrome-extension://cbkmeoeeicekkfbmlmihpmoomdkgk
 const HOST_KEY: &str =
     r"Software\Google\Chrome\NativeMessagingHosts\com.katyree.codex_minibar_muse";
 const MAX_MESSAGE_BYTES: usize = 1024;
-const MAX_SAMPLE_AGE: TimeDelta = TimeDelta::minutes(12);
+// Chrome refreshes every 15 minutes. Allow five more for a delayed alarm or a slow Muse tab.
+const MAX_SAMPLE_AGE: TimeDelta = TimeDelta::minutes(20);
 pub(crate) const SOURCE_NAME: &str = "Muse · Chrome";
 static LATEST: Mutex<Option<RateLimits>> = Mutex::new(None);
 
@@ -85,9 +86,13 @@ pub(super) fn quota() -> Result<RateLimits> {
         .lock()
         .unwrap_or_else(|error| error.into_inner())
         .as_ref()
-        .filter(|limits| Utc::now().signed_duration_since(limits.sampled_at) < MAX_SAMPLE_AGE)
+        .filter(|limits| is_fresh(limits.sampled_at, Utc::now()))
         .cloned()
         .context("Sign in to Muse in Chrome and refresh the Minibar extension.")
+}
+
+fn is_fresh(sampled_at: DateTime<Utc>, now: DateTime<Utc>) -> bool {
+    now.signed_duration_since(sampled_at) < MAX_SAMPLE_AGE
 }
 
 pub fn is_native_request() -> bool {
@@ -137,6 +142,15 @@ fn write_response(output: &mut impl Write, response: serde_json::Value) -> io::R
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quota_stays_fresh_through_the_chrome_refresh_and_expires_if_it_is_missed() {
+        let sampled_at = DateTime::from_timestamp(1792281600, 0).unwrap();
+        let expires_at = sampled_at + TimeDelta::minutes(20);
+        assert!(is_fresh(sampled_at, sampled_at + TimeDelta::minutes(15)));
+        assert!(is_fresh(sampled_at, expires_at - TimeDelta::seconds(1)));
+        assert!(!is_fresh(sampled_at, expires_at));
+    }
 
     #[test]
     fn native_message_yields_only_muse_quota_and_rejects_extra_fields() {

@@ -4,7 +4,7 @@ const host = "com.katyree.codex_minibar_muse";
 const musePages = "https://muse.ai/*";
 const museHome = "https://muse.ai/";
 const refreshAlarm = "refresh-muse-quota";
-const refreshMinutes = 5;
+const refreshMinutes = 15;
 const refreshFailed = { lastError: "Refresh failed. Try again." };
 const disconnectFailed = { lastError: "Disconnect failed. Try again." };
 let cachedAction;
@@ -121,7 +121,8 @@ async function disconnect() {
 }
 
 async function startAlarm() {
-    if (!await chrome.alarms.get(refreshAlarm)) {
+    const existingAlarm = await chrome.alarms.get(refreshAlarm);
+    if (existingAlarm?.periodInMinutes !== refreshMinutes) {
         await chrome.alarms.create(refreshAlarm, { periodInMinutes: refreshMinutes });
     }
 }
