@@ -10,7 +10,7 @@ function render({ connected = false, lastSync, lastError }) {
         status.textContent = lastError;
     } else if (connected && lastSync) {
         const formatted = new Date(lastSync).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-        status.textContent = `Sent to Minibar at ${formatted}. Refreshes every five minutes.`;
+        status.textContent = `Sent to Minibar at ${formatted}. Refreshes every 15 minutes.`;
     } else {
         status.textContent = "Shares your quota and reset time with Minibar on this PC.";
     }

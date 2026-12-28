@@ -7,6 +7,7 @@ const vm = require("node:vm");
 test("the classic worker refreshes without an open Muse tab and sends only quota", async () => {
     const sent = [];
     const tabActions = [];
+    const alarms = [];
     let handleMessage;
     const popupUrl = "chrome-extension://test/popup.html";
     const context = vm.createContext({
@@ -26,7 +27,13 @@ test("the classic worker refreshes without an open Muse tab and sends only quota
                 }
             },
             permissions: { onRemoved: { addListener() {} } },
-            alarms: { get() {}, create() {}, onAlarm: { addListener() {} } },
+            alarms: {
+                get: () => ({ periodInMinutes: 5 }),
+                create(name, { periodInMinutes }) {
+                    alarms.push({ name, periodInMinutes });
+                },
+                onAlarm: { addListener() {} }
+            },
             storage: { local: { get: () => ({}), set() {} } },
             tabs: {
                 query: () => [],
@@ -53,6 +60,7 @@ test("the classic worker refreshes without an open Muse tab and sends only quota
     vm.runInContext(fs.readFileSync(path.join(__dirname, manifest.background.service_worker), "utf8"), context);
     const result = await new Promise(resolve => handleMessage({ type: "connect" }, { url: popupUrl }, resolve));
     assert.equal(result.connected, true);
+    assert.deepEqual(alarms, [{ name: "refresh-muse-quota", periodInMinutes: 15 }]);
     assert.deepEqual(JSON.parse(JSON.stringify(tabActions)), [
         { create: { url: "https://muse.ai/", active: false } },
         { remove: 1 }
